@@ -111,14 +111,8 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 			},
 		}
 
-		// Special case for catalogs when no IDs are selected
-		if name != "collections" && len(selectedIDs) == 0 {
-			facet.Query = &client.InFilter{
-				ExistsTerm: &client.InFilterExistsTerm{
-					Field: "signature",
-				},
-			}
-		} else {
+		// Only filter on this facet when collections or explicit IDs are selected.
+		if name == "collections" || len(selectedIDs) > 0 {
 			facet.Query = &client.InFilter{
 				BoolTerm: &client.InFilterBoolTerm{
 					Field:  field,
@@ -135,7 +129,7 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 			}
 			facet.Term.Include = append(facet.Term.Include, val)
 			if len(selectedIDs) == 0 || slices.Contains(selectedIDs, int(item.Id)) {
-				if facet.Query.BoolTerm != nil {
+				if facet.Query != nil && facet.Query.BoolTerm != nil {
 					if prefix == idPrefix {
 						facet.Query.BoolTerm.Values = append(facet.Query.BoolTerm.Values, val)
 					} else {
