@@ -11,9 +11,9 @@ zoomonly = false
 
 openaiapikey = "%%OPENAI_API_KEY%%"
 
-templates = "C:/daten/go/dev/ink3web/data/web/ink3/templates"
-staticfiles = "C:/daten/go/dev/ink3web/data/web/ink3/static"
-pagesfiles = "C:/daten/go/dev/ink3pages/ink3/pages"
+templates = "D:/daten/go/dev/ink3web/data/web/ink3/templates"
+staticfiles = "D:/daten/go/dev/ink3web/data/web/ink3/static"
+pagesfiles = "D:/daten/go/dev/ink3pages/ink3/pages"
 #datadir = "d:/temp/performance"
 datadir = ""
 #mediaserverbase = "https://localhost:8446"
