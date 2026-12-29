@@ -111,14 +111,19 @@ func (ctrl *Controller) renderFacetInfoPage(c *gin.Context, templateName, prefix
 	if sortField := c.Query("sortField"); sortField != "" {
 		sort = append(sort, &client.SortField{
 			Field: sortField,
-			Order: c.Query("sortOrder"),
+			Order: parseSortOrder(c.Query("sortOrder")),
 		})
 	}
 	facets := []*client.InFacet{collFacet}
 	if len(catFacet.Query.BoolTerm.Values) > 0 {
 		facets = append(facets, catFacet)
 	}
-	result, err := ctrl.client.Search(c, "all", "", facets, nil, nil, nil, &size, nil, sort)
+	result, err := ctrl.client.Search(c, client.SearchInput{
+		Type:   client.SearchTypeAll,
+		Query:  "",
+		Facets: facets,
+		Sort:   sort,
+	}, &client.PageInput{Size: &size})
 	if err != nil {
 		ctrl.logger.Error().Err(err).Msgf("cannot search for '%s'", "")
 		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot search for '%s': %v", "", err))
@@ -343,7 +348,7 @@ func (ctrl *Controller) indexPage(ctx *gin.Context) {
 	if sortField := ctx.Query("sortField"); sortField != "" {
 		sort = append(sort, &client.SortField{
 			Field: sortField,
-			Order: ctx.Query("sortOrder"),
+			Order: parseSortOrder(ctx.Query("sortOrder")),
 		})
 	}
 	filter := append([]*client.InFilter{}, ctrl.baseFilter...)
@@ -352,7 +357,13 @@ func (ctrl *Controller) indexPage(ctx *gin.Context) {
 		catFacet,
 		mediaFacet,
 	}
-	result, err := ctrl.client.Search(ctx, "all", "", facets, filter, nil, nil, &size, nil, sort)
+	result, err := ctrl.client.Search(ctx, client.SearchInput{
+		Type:   client.SearchTypeAll,
+		Query:  "",
+		Facets: facets,
+		Filter: filter,
+		Sort:   sort,
+	}, &client.PageInput{Size: &size})
 	if err != nil {
 		ctrl.logger.Error().Err(err).Msgf("cannot search for '%s'", "")
 		ctx.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot search for '%s': %v", "", err))

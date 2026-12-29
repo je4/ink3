@@ -279,30 +279,29 @@ func (ctrl *Controller) detailTextList(c *gin.Context) {
 	if sortField != "" {
 		sort = append(sort, &client.SortField{
 			Field: sortField,
-			Order: sortOrder,
+			Order: parseSortOrder(sortOrder),
 		})
 	}
 	c.Header("Content-Type", "text/plain; charset=utf-8")
 	for {
 		result, err := ctrl.client.Search(
 			c,
-			"all",
-			"",
-			[]*client.InFacet{},
-			[]*client.InFilter{
-				&client.InFilter{
-					BoolTerm: &client.InFilterBoolTerm{
-						Field:  "category.keyword",
-						And:    false,
-						Values: []string{cVal},
+			client.SearchInput{
+				Type:   client.SearchTypeAll,
+				Query:  "",
+				Facets: []*client.InFacet{},
+				Filter: []*client.InFilter{
+					{
+						BoolTerm: &client.InFilterBoolTerm{
+							Field:  "category.keyword",
+							And:    false,
+							Values: []string{cVal},
+						},
 					},
 				},
+				Sort: sort,
 			},
-			nil,
-			nil,
-			nil,
-			&cursorString,
-			sort,
+			&client.PageInput{Cursor: &cursorString},
 		)
 		if err != nil {
 			ctrl.logger.Error().Err(err).Msgf("cannot search for collection '%s'", collectionStr)

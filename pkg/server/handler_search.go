@@ -159,7 +159,7 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 	if sortField != "" {
 		sort = append(sort, &client.SortField{
 			Field: sortField,
-			Order: sortOrder,
+			Order: parseSortOrder(sortOrder),
 		})
 	}
 	// apply access control filters based on user groups
@@ -191,7 +191,17 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 		fromPtr = &from
 		pageSizePtr = &pageSize
 	}
-	result, err = ctrl.client.Search(c, searchType, queryString, []*client.InFacet{collFacet, catFacet, mediaFacet, vocFacet}, filter, nil, fromPtr, pageSizePtr, cursorPtr, sort)
+	result, err = ctrl.client.Search(c, client.SearchInput{
+		Type:   parseSearchType(searchType),
+		Query:  queryString,
+		Facets: []*client.InFacet{collFacet, catFacet, mediaFacet, vocFacet},
+		Filter: filter,
+		Sort:   sort,
+	}, &client.PageInput{
+		Offset: fromPtr,
+		Size:   pageSizePtr,
+		Cursor: cursorPtr,
+	})
 	if err != nil {
 		ctrl.logger.Error().Err(err).Msgf("cannot search for '%s'", searchString)
 		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot search for '%s': %v", searchString, err))

@@ -4,7 +4,35 @@ import (
 	"io"
 	"net/url"
 	"strings"
+
+	"github.com/je4/revcat/v2/tools/client"
 )
+
+func parseSearchType(s string) client.SearchType {
+	switch strings.ToUpper(strings.TrimSpace(s)) {
+	case string(client.SearchTypeAuthor):
+		return client.SearchTypeAuthor
+	case string(client.SearchTypeEstate):
+		return client.SearchTypeEstate
+	case string(client.SearchTypeTitle):
+		return client.SearchTypeTitle
+	case string(client.SearchTypeFulltext):
+		return client.SearchTypeFulltext
+	case string(client.SearchTypeCollection):
+		return client.SearchTypeCollection
+	case string(client.SearchTypeSignature):
+		return client.SearchTypeSignature
+	default:
+		return client.SearchTypeAll
+	}
+}
+
+func parseSortOrder(s string) client.SortOrder {
+	if strings.EqualFold(strings.TrimSpace(s), string(client.SortOrderDesc)) {
+		return client.SortOrderDesc
+	}
+	return client.SortOrderAsc
+}
 
 func emptyIfNil(str *string) string {
 	if str == nil {

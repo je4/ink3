@@ -1966,7 +1966,7 @@ func TestMCPToolsList_OutputSchema(t *testing.T) {
 }
 
 type mockRevCatClient struct {
-	searchFunc           func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error)
+	searchFunc           func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error)
 	mediathekEntriesFunc func(ctx context.Context, signatures []string, interceptors ...clientv2.RequestInterceptor) (*client.MediathekEntries, error)
 }
 
@@ -1977,9 +1977,16 @@ func (m *mockRevCatClient) MediathekEntries(ctx context.Context, signatures []st
 	return nil, nil
 }
 
-func (m *mockRevCatClient) Search(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
+func (m *mockRevCatClient) Search(ctx context.Context, input client.SearchInput, page *client.PageInput, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
 	if m.searchFunc != nil {
-		return m.searchFunc(ctx, searchtype, query, facets, filter, vector, first, size, cursor, sort, interceptors...)
+		var first, size *int64
+		var cursor *string
+		if page != nil {
+			first = page.Offset
+			size = page.Size
+			cursor = page.Cursor
+		}
+		return m.searchFunc(ctx, string(input.Type), input.Query, input.Facets, input.Filter, first, size, cursor, input.Sort, interceptors...)
 	}
 	return &client.Search{}, nil
 }
@@ -1994,7 +2001,7 @@ func TestMCPSearchTool_Basic(t *testing.T) {
 
 	var calledQuery string
 	mock := &mockRevCatClient{
-		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
+		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
 			calledQuery = query
 			return &client.Search{
 				Search: client.Search_Search{
@@ -2133,7 +2140,7 @@ func TestMCPSearchTool_Thumbnail(t *testing.T) {
 	router := gin.New()
 
 	mock := &mockRevCatClient{
-		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
+		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
 			return &client.Search{
 				Search: client.Search_Search{
 					TotalCount: 3,
@@ -2309,7 +2316,7 @@ Beschreibung Kunstgeschichte`),
 
 	var capturedFacets []*client.InFacet
 	mock := &mockRevCatClient{
-		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
+		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
 			capturedFacets = facets
 			return &client.Search{
 				Search: client.Search_Search{
@@ -2414,7 +2421,7 @@ func TestMCPSearchTool_QueryParserAndFieldMapping(t *testing.T) {
 	var capturedQuery string
 	var capturedFilters []*client.InFilter
 	mock := &mockRevCatClient{
-		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
+		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
 			capturedQuery = query
 			capturedFilters = filter
 			return &client.Search{
@@ -2489,7 +2496,7 @@ func TestMCPSearchTool_BooleanAndGroupedQueries(t *testing.T) {
 	var capturedQuery string
 	var capturedFilters []*client.InFilter
 	mock := &mockRevCatClient{
-		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
+		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
 			capturedQuery = query
 			capturedFilters = filter
 			return &client.Search{
@@ -2606,7 +2613,7 @@ func TestMCPSearchTool_Pagination(t *testing.T) {
 	var capturedCursor *string
 
 	mock := &mockRevCatClient{
-		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
+		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
 			capturedFrom = first
 			capturedPageSize = size
 			capturedCursor = cursor
@@ -3539,7 +3546,7 @@ func TestGetCategoriesTool_Basic(t *testing.T) {
 	var calledPageSize *int64
 
 	mock := &mockRevCatClient{
-		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
+		searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
 			calledFacets = facets
 			calledFilter = filter
 			calledPageSize = size
@@ -3675,7 +3682,7 @@ func TestGetCategoriesTool_EmptyOrNilClient(t *testing.T) {
 		router := gin.New()
 
 		mock := &mockRevCatClient{
-			searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
+			searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
 				return &client.Search{
 					Search: client.Search_Search{
 						TotalCount: 0,
@@ -3782,7 +3789,7 @@ func TestGetCategoriesTool_EmptyOrNilClient(t *testing.T) {
 		router := gin.New()
 
 		mock := &mockRevCatClient{
-			searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, vector []float64, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
+			searchFunc: func(ctx context.Context, searchtype string, query string, facets []*client.InFacet, filter []*client.InFilter, first *int64, size *int64, cursor *string, sort []*client.SortField, interceptors ...clientv2.RequestInterceptor) (*client.Search, error) {
 				return nil, fmt.Errorf("backend graphql network timeout")
 			},
 		}

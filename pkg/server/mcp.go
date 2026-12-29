@@ -555,7 +555,16 @@ func (ctrl *Controller) search(ctx context.Context, args SearchArgs) (*SearchRes
 		return nil, "", errors.New("graphql client not configured")
 	}
 
-	result, err := ctrl.client.Search(ctx, "", queryString, []*client.InFacet{collFacet, catFacet, mediaFacet, vocFacet}, filter, nil, fromPtr, pageSizePtr, cursorPtr, nil)
+	result, err := ctrl.client.Search(ctx, client.SearchInput{
+		Type:   client.SearchTypeAll,
+		Query:  queryString,
+		Facets: []*client.InFacet{collFacet, catFacet, mediaFacet, vocFacet},
+		Filter: filter,
+	}, &client.PageInput{
+		Offset: fromPtr,
+		Size:   pageSizePtr,
+		Cursor: cursorPtr,
+	})
 	if err != nil {
 		if ctrl.logger != nil {
 			ctrl.logger.Error().Err(err).Msgf("cannot search for '%s'", searchString)
@@ -1125,7 +1134,12 @@ func (ctrl *Controller) getCategories(ctx context.Context) (*GetCategoriesResult
 	filter := append([]*client.InFilter{}, ctrl.baseFilter...)
 	var pageSize int64 = 0
 
-	result, err := ctrl.client.Search(ctx, "", "", []*client.InFacet{catFacet}, filter, nil, nil, &pageSize, nil, nil)
+	result, err := ctrl.client.Search(ctx, client.SearchInput{
+		Type:   client.SearchTypeAll,
+		Query:  "",
+		Facets: []*client.InFacet{catFacet},
+		Filter: filter,
+	}, &client.PageInput{Size: &pageSize})
 	if err != nil {
 		if ctrl.logger != nil {
 			ctrl.logger.Error().Err(err).Msg("cannot get categories facet")
