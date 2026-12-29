@@ -62,16 +62,6 @@ func unquote(s string) string {
 	return s
 }
 
-func isBinaryOp(tok string) bool {
-	upper := strings.ToUpper(tok)
-	return upper == "AND" || upper == "OR" || tok == "&&" || tok == "||" || tok == "|" || tok == "+"
-}
-
-func isUnaryOp(tok string) bool {
-	upper := strings.ToUpper(tok)
-	return upper == "NOT" || tok == "!" || tok == "+" || tok == "-"
-}
-
 func sanitizeTokens(tokens []string) []string {
 	var cleaned []string
 	for _, tok := range tokens {
@@ -79,7 +69,8 @@ func sanitizeTokens(tokens []string) []string {
 		if tok == "" {
 			continue
 		}
-		if tok == "|" {
+		switch tok {
+		case "|":
 			if len(cleaned) == 0 {
 				continue
 			}
@@ -87,19 +78,16 @@ func sanitizeTokens(tokens []string) []string {
 			if last == "|" || last == "+" || last == "-" || last == "(" {
 				continue
 			}
-		} else if tok == "+" {
+		case "+":
 			if len(cleaned) > 0 {
 				last := cleaned[len(cleaned)-1]
 				if last == "+" || last == "|" || last == "-" || last == "(" {
 					continue
 				}
 			}
-		} else if tok == "-" {
-			if len(cleaned) > 0 {
-				last := cleaned[len(cleaned)-1]
-				if last == "-" {
-					continue
-				}
+		case "-":
+			if len(cleaned) > 0 && cleaned[len(cleaned)-1] == "-" {
+				continue
 			}
 		}
 		cleaned = append(cleaned, tok)
@@ -190,9 +178,9 @@ var propertyRegex = regexp.MustCompile(`\b([a-zA-Z0-9_-]+):("([^"\\]*(\\.[^"\\]*
 func fallbackParseQuery(query string) (map[string]string, string) {
 	filter := map[string]string{}
 	qResult := propertyRegex.ReplaceAllStringFunc(query, func(match string) string {
-		parts := strings.SplitN(match, ":", 2)
-		if len(parts) == 2 {
-			filter[parts[0]] = unquote(parts[1])
+		key, val, ok := strings.Cut(match, ":")
+		if ok {
+			filter[key] = unquote(val)
 			return ""
 		}
 		return match

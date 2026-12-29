@@ -4,10 +4,8 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
-	"os"
 
-	"emperror.dev/errors"
-	"github.com/BurntSushi/toml"
+	"github.com/je4/ink3/v2/pkg/appconfig"
 	"github.com/je4/ink3/v2/pkg/server"
 	configutil "github.com/je4/utils/v2/pkg/config"
 )
@@ -33,24 +31,9 @@ type Network struct {
 	Networks []network `toml:"networks"`
 }
 
-type RevcatConfig struct {
-	Endpoint string               `toml:"endpoint"`
-	Insecure bool                 `toml:"insecure"`
-	Apikey   configutil.EnvString `toml:"apikey"`
-}
-
-type Directus struct {
-	BaseUrl   string               `toml:"baseurl"`
-	Token     configutil.EnvString `toml:"token"`
-	CacheTime configutil.Duration  `toml:"cachetime"`
-	CatalogID int                  `toml:"catalogid"`
-}
-
-type LocaleConfig struct {
-	Default   string   `toml:"default"`
-	Folder    string   `toml:"folder"`
-	Available []string `toml:"available"`
-}
+type RevcatConfig = appconfig.RevcatConfig
+type Directus = appconfig.Directus
+type LocaleConfig = appconfig.LocaleConfig
 
 type AuthConfig struct {
 	User     string `toml:"user"`
@@ -106,21 +89,5 @@ type RevCatFrontConfig struct {
 }
 
 func LoadRevCatFrontConfig(fSys fs.FS, fp string, conf *RevCatFrontConfig) error {
-	if _, err := fs.Stat(fSys, fp); err != nil {
-		path, err := os.Getwd()
-		if err != nil {
-			return errors.Wrap(err, "cannot get current working directory")
-		}
-		fSys = os.DirFS(path)
-		fp = "revcatfront.toml"
-	}
-	data, err := fs.ReadFile(fSys, fp)
-	if err != nil {
-		return errors.Wrapf(err, "cannot read file [%v] %s", fSys, fp)
-	}
-	_, err = toml.Decode(string(data), conf)
-	if err != nil {
-		return errors.Wrapf(err, "error loading config file %v", fp)
-	}
-	return nil
+	return appconfig.LoadTOMLConfig(fSys, fp, "revcatfront.toml", conf)
 }

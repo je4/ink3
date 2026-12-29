@@ -3,12 +3,23 @@ package main
 import (
 	"context"
 	"crypto/sha1"
-	"crypto/sha512"
 	"crypto/tls"
-	"emperror.dev/errors"
 	"encoding/json/v2"
+	"errors"
 	"flag"
 	"fmt"
+	"image"
+	"io"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
 	"github.com/gqlgo/gqlgenc/clientv2"
 	"github.com/je4/ink3/v2/config"
 	"github.com/je4/ink3/v2/data/certs"
@@ -18,18 +29,6 @@ import (
 	"github.com/je4/utils/v2/pkg/zLogger"
 	"github.com/rs/cors"
 	"github.com/rs/zerolog"
-	"image"
-	"io"
-	"io/fs"
-	"log"
-	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
-	"regexp"
-	"slices"
-	"strings"
-	"time"
 )
 
 var configfile = flag.String("config", "", "location of toml configuration file")
@@ -79,23 +78,7 @@ func main() {
 	}
 
 	output := zerolog.ConsoleWriter{Out: out, TimeFormat: time.RFC3339}
-	_logger := zerolog.New(output).With().Timestamp().Logger()
-	switch strings.ToUpper(conf.LogLevel) {
-	case "DEBUG":
-		_logger = _logger.Level(zerolog.DebugLevel)
-	case "INFO":
-		_logger = _logger.Level(zerolog.InfoLevel)
-	case "WARN":
-		_logger = _logger.Level(zerolog.WarnLevel)
-	case "ERROR":
-		_logger = _logger.Level(zerolog.ErrorLevel)
-	case "FATAL":
-		_logger = _logger.Level(zerolog.FatalLevel)
-	case "PANIC":
-		_logger = _logger.Level(zerolog.PanicLevel)
-	default:
-		_logger = _logger.Level(zerolog.DebugLevel)
-	}
+	_logger := zerolog.New(output).With().Timestamp().Logger().Level(zLogger.LogLevel(conf.LogLevel))
 	var logger zLogger.ZLogger = &_logger
 
 	crypter, err := prefixCrypt.NewCFBCryptor(k, iv)
@@ -134,64 +117,54 @@ func main() {
 		cert = &c
 	}
 
-	remote, err := url.Parse(conf.MediaServer.BaseDir)
-	if err != nil {
-		logger.Panic().Err(err)
-	}
-
-	handler := func() func(http.ResponseWriter, *http.Request) {
-		return func(w http.ResponseWriter, r *http.Request) {
-			logger.Info().Msgf("Request: %v", r.URL)
-			parts := mediaserverRegexp.FindStringSubmatch(strings.TrimLeft(r.URL.Path, "/"))
-			if parts == nil {
-				http.Error(w, fmt.Sprintf("invalid path: %s", r.URL.Path), http.StatusBadRequest)
-				return
-			}
-			params := strings.Split(strings.Trim(strings.ToLower(parts[4]), "/"), "/")
-			slices.Sort(params)
-			r.Host = remote.Host
-			r.URL.Path = strings.TrimRight(fmt.Sprintf("%s/%s/%s/%s", parts[1], parts[2], parts[3], strings.Join(params, "/")), "/")
-
-			shaSum := fmt.Sprintf("%x", sha1.Sum([]byte(r.URL.Path)))
-
-			cacheFile := filepath.Join(conf.MediaServer.BaseDir, "cache", string(shaSum[0]), string(shaSum[1]), shaSum)
-			mimeFilename := cacheFile + ".mime"
-			cacheFile += ".dat"
-			fi, err := os.Stat(cacheFile)
-			if err != nil {
-				if !errors.Is(err, fs.ErrNotExist) {
-					http.Error(w, fmt.Sprintf("cannot stat cache file %s: %v", cacheFile, err), http.StatusInternalServerError)
-					return
-				} else {
-					http.Error(w, fmt.Sprintf("cache miss: %s", r.URL.Path), http.StatusNotFound)
-					return
-				}
-			}
-			logger.Info().Msgf("cache hit: %s", r.URL.Path)
-			mimeStr, err := os.ReadFile(mimeFilename)
-			if err != nil {
-				http.Error(w, fmt.Sprintf("cannot read header file %s: %v", mimeFilename, err), http.StatusInternalServerError)
-				return
-			}
-			w.Header().Set("Content-Type", string(mimeStr))
-			fp, err := os.Open(cacheFile)
-			if err != nil {
-				http.Error(w, fmt.Sprintf("cannot open cache file %s: %v", cacheFile, err), http.StatusInternalServerError)
-				return
-			}
-			defer fp.Close()
-			dec, err := prefixCrypt.NewDecryptReader(fp, decrypter)
-			if err != nil {
-				http.Error(w, fmt.Sprintf("cannot decrypt cache file %s: %v", cacheFile, err), http.StatusInternalServerError)
-				return
-			}
-			http.ServeContent(w, r, cacheFile, fi.ModTime(), dec)
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		logger.Info().Msgf("Request: %v", r.URL)
+		parts := mediaserverRegexp.FindStringSubmatch(strings.TrimLeft(r.URL.Path, "/"))
+		if parts == nil {
+			http.Error(w, fmt.Sprintf("invalid path: %s", r.URL.Path), http.StatusBadRequest)
 			return
 		}
+		params := strings.Split(strings.Trim(strings.ToLower(parts[4]), "/"), "/")
+		slices.Sort(params)
+		r.URL.Path = strings.TrimRight(fmt.Sprintf("%s/%s/%s/%s", parts[1], parts[2], parts[3], strings.Join(params, "/")), "/")
+
+		shaSum := fmt.Sprintf("%x", sha1.Sum([]byte(r.URL.Path)))
+
+		cacheFile := filepath.Join(conf.MediaServer.BaseDir, "cache", string(shaSum[0]), string(shaSum[1]), shaSum)
+		mimeFilename := cacheFile + ".mime"
+		cacheFile += ".dat"
+		fi, err := os.Stat(cacheFile)
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				http.Error(w, fmt.Sprintf("cannot stat cache file %s: %v", cacheFile, err), http.StatusInternalServerError)
+				return
+			}
+			http.Error(w, fmt.Sprintf("cache miss: %s", r.URL.Path), http.StatusNotFound)
+			return
+		}
+		logger.Info().Msgf("cache hit: %s", r.URL.Path)
+		mimeStr, err := os.ReadFile(mimeFilename)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("cannot read header file %s: %v", mimeFilename, err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", string(mimeStr))
+		fp, err := os.Open(cacheFile)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("cannot open cache file %s: %v", cacheFile, err), http.StatusInternalServerError)
+			return
+		}
+		defer fp.Close()
+		dec, err := prefixCrypt.NewDecryptReader(fp, decrypter)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("cannot decrypt cache file %s: %v", cacheFile, err), http.StatusInternalServerError)
+			return
+		}
+		http.ServeContent(w, r, cacheFile, fi.ModTime(), dec)
 	}
 
 	router := http.NewServeMux()
-	router.HandleFunc("/", handler())
+	router.HandleFunc("/", handler)
 	cHandler := cors.Default().Handler(router)
 
 	var tlsConfig *tls.Config
@@ -201,15 +174,16 @@ func main() {
 		}
 	}
 	srv := &http.Server{
-		Addr:      conf.MediaServer.LocalAddr,
-		Handler:   cHandler,
-		TLSConfig: tlsConfig,
+		Addr:              conf.MediaServer.LocalAddr,
+		Handler:           cHandler,
+		TLSConfig:         tlsConfig,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	fmt.Printf("starting server at https://%s\n", conf.MediaServer.LocalAddr)
 	if err := srv.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
-		// unexpected error. port in use?
-		fmt.Errorf("server on '%s' ended: %v", conf.LocalAddr, err)
+		logger.Error().Err(err).Msgf("server on '%s' ended", conf.MediaServer.LocalAddr)
 	}
 
 }
@@ -227,10 +201,11 @@ func initMediaserver(conf *RevCatFrontConfig, logger zLogger.ZLogger) {
 	}
 	fp.Close()
 
-	if conf.Revcat.Insecure {
-		http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	httpClient := &http.Client{
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: conf.Revcat.Insecure},
+		},
 	}
-	httpClient := &http.Client{}
 	revcatClient := client.NewClient(httpClient, conf.Revcat.Endpoint, nil, func(ctx context.Context, req *http.Request, gqlInfo *clientv2.GQLRequestInfo, res interface{}, next clientv2.RequestInterceptorFunc) error {
 		req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", conf.Revcat.Apikey))
 		return next(ctx, req, gqlInfo, res)
@@ -319,28 +294,26 @@ func cacheItem(mediaserverBase, uStr string, dir string, logger zLogger.ZLogger)
 	// logger.Info().Msgf("caching %s/%s", mediaserverBase, uStr)
 	parts := mediaserverRegexp.FindStringSubmatch(uStr)
 	if parts == nil {
-		return errors.New(fmt.Sprintf("invalid path: %s", uStr))
+		return fmt.Errorf("invalid path: %s", uStr)
 	}
 	params := strings.Split(strings.Trim(strings.ToLower(parts[4]), "/"), "/")
 	slices.Sort(params)
 	uStr = strings.TrimRight(fmt.Sprintf("%s/%s/%s/%s", parts[1], parts[2], parts[3], strings.Join(params, "/")), "/")
 
 	shaSum := fmt.Sprintf("%x", sha1.Sum([]byte(uStr)))
-	sha512Sum := fmt.Sprintf("%x", sha512.Sum512([]byte(uStr)))
-	_ = sha512Sum
 	cacheFileOld := filepath.Join(dir, "cache", string(shaSum[0]), shaSum)
 	cacheFile := filepath.Join(dir, "cache", string(shaSum[0]), string(shaSum[1]), shaSum)
 	if _, err := os.Stat(cacheFileOld); err == nil {
 		if err := os.MkdirAll(filepath.Dir(cacheFile), 0755); err != nil && !errors.Is(err, fs.ErrExist) {
-			return errors.Wrapf(err, "cannot create cache folder %s", filepath.Dir(cacheFile))
+			return fmt.Errorf("cannot create cache folder %s: %w", filepath.Dir(cacheFile), err)
 		}
 		if err := os.Rename(cacheFileOld, cacheFile); err != nil {
-			return errors.Wrapf(err, "cannot rename %s to %s", cacheFileOld, cacheFile)
+			return fmt.Errorf("cannot rename %s to %s: %w", cacheFileOld, cacheFile, err)
 		}
 		logger.Info().Msgf("cache file moved: %s -> %s", cacheFileOld, cacheFile)
 		if _, err := os.Stat(cacheFileOld + ".mime"); err == nil {
 			if err := os.Rename(cacheFileOld+".mime", cacheFile+".mime"); err != nil {
-				return errors.Wrapf(err, "cannot rename %s to %s", cacheFileOld+".mime", cacheFile+".mime")
+				return fmt.Errorf("cannot rename %s to %s: %w", cacheFileOld+".mime", cacheFile+".mime", err)
 			}
 			logger.Info().Msgf("cache file moved: %s -> %s", cacheFileOld+".mime", cacheFile+".mime")
 		}
@@ -350,12 +323,12 @@ func cacheItem(mediaserverBase, uStr string, dir string, logger zLogger.ZLogger)
 			logger.Info().Msgf("rename %s -> %s.dat", cacheFile, cacheFile)
 			fpSrc, err := os.Open(cacheFile)
 			if err != nil {
-				return errors.Wrapf(err, "cannot open cache file %s", cacheFile)
+				return fmt.Errorf("cannot open cache file %s: %w", cacheFile, err)
 			}
 			fpDst, err := os.Create(cacheFile + ".dat")
 			if err != nil {
 				fpSrc.Close()
-				return errors.Wrapf(err, "cannot create cache file %s", cacheFile+".dat")
+				return fmt.Errorf("cannot create cache file %s: %w", cacheFile+".dat", err)
 			}
 			dst := prefixCrypt.NewEncWriter(fpDst, encrypter)
 			if _, err := io.Copy(dst, fpSrc); err != nil {
@@ -363,7 +336,7 @@ func cacheItem(mediaserverBase, uStr string, dir string, logger zLogger.ZLogger)
 				dst.Close()
 				fpDst.Close()
 				os.Remove(cacheFile + ".dat")
-				return errors.Wrapf(err, "cannot write cache file %s", cacheFile+".dat")
+				return fmt.Errorf("cannot write cache file %s: %w", cacheFile+".dat", err)
 			}
 			fpSrc.Close()
 			dst.Close()
@@ -372,55 +345,55 @@ func cacheItem(mediaserverBase, uStr string, dir string, logger zLogger.ZLogger)
 			return nil
 		}
 	}
-	if fi, err := os.Stat(cacheFile + ".dat"); err == nil && fi.Size() > 0 {
+	dataFile := cacheFile + ".dat"
+	if fi, err := os.Stat(dataFile); err == nil && fi.Size() > 0 {
 		if fi2, err2 := os.Stat(cacheFile + ".mime"); err2 == nil && fi2.Size() > 0 {
 			logger.Info().Msgf("cache hit: %s", cacheFile)
 			return nil
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(cacheFile), 0755); err != nil && !errors.Is(err, fs.ErrExist) {
-		return errors.Wrapf(err, "cannot create cache folder %s", filepath.Dir(cacheFile))
+		return fmt.Errorf("cannot create cache folder %s: %w", filepath.Dir(cacheFile), err)
 	}
-	fp, err := os.Create(cacheFile + ".dat")
+	fp, err := os.Create(dataFile)
 	if err != nil {
-		return errors.Wrapf(err, "cannot create cache file %s", cacheFile)
+		return fmt.Errorf("cannot create cache file %s: %w", dataFile, err)
 	}
-	client := http.Client{
+	httpClient := http.Client{
 		Timeout: 3600 * time.Second,
 	}
 	urlStr := fmt.Sprintf("%s/%s", mediaserverBase, uStr)
 	logger.Info().Msgf("loading %s - %s", shaSum, urlStr)
-	resp, err := client.Get(urlStr)
+	resp, err := httpClient.Get(urlStr)
 	if err != nil {
 		fp.Close()
-		os.Remove(cacheFile)
-		return errors.Wrapf(err, "cannot load url %s", uStr)
+		os.Remove(dataFile)
+		return fmt.Errorf("cannot load url %s: %w", uStr, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		fp.Close()
-		os.Remove(cacheFile)
-		return errors.New(fmt.Sprintf("cannot get image %s: %v - %s", uStr, resp.StatusCode, resp.Status))
+		os.Remove(dataFile)
+		return fmt.Errorf("cannot get image %s: %v - %s", uStr, resp.StatusCode, resp.Status)
 	}
 	dst := prefixCrypt.NewEncWriter(fp, encrypter)
 	if _, err := io.Copy(dst, resp.Body); err != nil {
 		dst.Close()
 		fp.Close()
-		os.Remove(cacheFile)
-		return errors.Wrapf(err, "cannot write cache file %s", cacheFile)
+		os.Remove(dataFile)
+		return fmt.Errorf("cannot write cache file %s: %w", dataFile, err)
 	}
 	dst.Close()
 	fp.Close()
 	mime := resp.Header.Get("Content-Type")
 	if strings.HasPrefix(mime, "text/html") {
-		os.Remove(cacheFile)
+		os.Remove(dataFile)
 		logger.Error().Msgf("invalid mime type for %s: %s", uStr, mime)
 		return nil
-		//return errors.New(fmt.Sprintf("invalid mime type for %s: %s", uStr, mime))
 	}
 	if err := os.WriteFile(cacheFile+".mime", []byte(mime), 0644); err != nil {
-		os.Remove(cacheFile)
-		return errors.Wrapf(err, "cannot write mime file %s", cacheFile+".mime")
+		os.Remove(dataFile)
+		return fmt.Errorf("cannot write mime file %s: %w", cacheFile+".mime", err)
 	}
 	return nil
 }

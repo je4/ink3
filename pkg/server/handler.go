@@ -15,103 +15,103 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// impressumPage renders the imprint page.
-func (ctrl *Controller) impressumPage(c *gin.Context) {
+// cloneFacetsByID returns per-request copies of the given facets indexed by ID so concurrent requests never mutate shared state.
+func cloneFacetsByID(items []*CollFacetType) map[int64]*CollFacetType {
+	out := make(map[int64]*CollFacetType, len(items))
+	for _, item := range items {
+		cp := *item
+		out[item.Id] = &cp
+	}
+	return out
+}
+
+// buildFacetLookup builds a map from parsed identifier value to the facet copy for O(1) count updates.
+func buildFacetLookup(items map[int64]*CollFacetType) map[string]*CollFacetType {
+	lookup := make(map[string]*CollFacetType, len(items))
+	for _, item := range items {
+		if _, val, ok := parseFacetIdentifier(item.Identifier); ok {
+			lookup[val] = item
+		}
+	}
+	return lookup
+}
+
+// applyFacetCounts updates facet copy counts from GraphQL facet values.
+func applyFacetCounts(values []*client.FacetValueFragment, target map[int64]*CollFacetType) {
+	lookup := buildFacetLookup(target)
+	for _, val := range values {
+		strVal := val.GetFacetValueString()
+		if strVal == nil {
+			continue
+		}
+		if item, ok := lookup[strVal.GetStrVal()]; ok {
+			item.Count = int(strVal.GetCount())
+		}
+	}
+}
+
+func (ctrl *Controller) buildInfoFacet(name, field, expectedPrefix string, items []*CollFacetType) (*client.InFacet, error) {
+	facet := &client.InFacet{
+		Term: &client.InFacetTerm{
+			Name:        name,
+			Field:       field,
+			Size:        200,
+			MinDocCount: 0,
+			Include:     []string{},
+			Exclude:     []string{},
+		},
+		Query: &client.InFilter{
+			BoolTerm: &client.InFilterBoolTerm{
+				Field:  "tags.keyword",
+				Values: []string{},
+				And:    false,
+			},
+		},
+	}
+	for _, item := range items {
+		prefix, val, ok := parseFacetIdentifier(item.Identifier)
+		if !ok {
+			continue
+		}
+		facet.Term.Include = append(facet.Term.Include, val)
+		if prefix != expectedPrefix {
+			return nil, fmt.Errorf("unknown %s identifier '%s'", name, item.Identifier)
+		}
+		facet.Query.BoolTerm.Values = append(facet.Query.BoolTerm.Values, val)
+	}
+	return facet, nil
+}
+
+func (ctrl *Controller) renderFacetInfoPage(c *gin.Context, templateName, prefix string, exclude ...string) {
 	lang := ctrl.getLang(c)
 
-	templateName := "impressum.gohtml"
-	files := ctrl.getTemplatesByPrefix("impressum_", "index.gohtml", "kontakt.gohtml", "search_grid.gohtml", "detail.gohtml", "zoom.gohtml")
-	impressumTemplate, err := ctrl.loadHTMLTemplate(templateName, files)
+	files := ctrl.getTemplatesByPrefix(prefix, exclude...)
+	tpl, err := ctrl.loadHTMLTemplate(templateName, files)
 	if err != nil {
 		ctrl.logger.Error().Err(err).Msgf("cannot load template '%s'", templateName)
 		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot load template '%s': %v", templateName, err))
 		return
 	}
 
-	type tplData struct {
-		baseData
-		Collections map[int64]*CollFacetType `json:"collections"`
-		Catalogs    map[int64]*CollFacetType `json:"catalogs"`
+	collFacet, err := ctrl.buildInfoFacet("collections", "category.keyword", "cat", ctrl.collections)
+	if err != nil {
+		ctrl.logger.Error().Err(err).Msg(err.Error())
+		c.AbortWithStatusJSON(http.StatusInternalServerError, err.Error())
+		return
 	}
-	var data = &tplData{
-		Collections: map[int64]*CollFacetType{},
-		Catalogs:    map[int64]*CollFacetType{},
-		baseData:    ctrl.getBaseData(c, lang, "../"),
+	catFacet, err := ctrl.buildInfoFacet("catalogs", "catalog.keyword", "catalog", ctrl.catalogs)
+	if err != nil {
+		ctrl.logger.Error().Err(err).Msg(err.Error())
+		c.AbortWithStatusJSON(http.StatusInternalServerError, err.Error())
+		return
 	}
-	collFacet := &client.InFacet{
-		Term: &client.InFacetTerm{
-			Name:        "collections",
-			Field:       "category.keyword",
-			Size:        200,
-			MinDocCount: 0,
-			Include:     []string{},
-			Exclude:     []string{},
-		},
-		Query: &client.InFilter{
-			BoolTerm: &client.InFilterBoolTerm{
-				Field:  "tags.keyword",
-				Values: []string{},
-				And:    false,
-			},
-		},
-	}
-	for _, coll := range ctrl.collections {
-		parts := strings.SplitN(coll.Identifier, ":", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		val := strings.Trim(parts[1], "\" ")
-		collFacet.Term.Include = append(collFacet.Term.Include, val)
-		switch parts[0] {
-		case "cat":
-			collFacet.Query.BoolTerm.Values = append(collFacet.Query.BoolTerm.Values, val)
-		default:
-			ctrl.logger.Error().Err(err).Msgf("unknown collection identifier '%s'", coll.Identifier)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("unknown collection identifier '%s'", coll.Identifier))
-			return
-		}
-	}
-	catFacet := &client.InFacet{
-		Term: &client.InFacetTerm{
-			Name:        "catalogs",
-			Field:       "catalog.keyword",
-			Size:        200,
-			MinDocCount: 0,
-			Include:     []string{},
-			Exclude:     []string{},
-		},
-		Query: &client.InFilter{
-			BoolTerm: &client.InFilterBoolTerm{
-				Field:  "tags.keyword",
-				Values: []string{},
-				And:    false,
-			},
-		},
-	}
-	for _, cat := range ctrl.catalogs {
-		parts := strings.SplitN(cat.Identifier, ":", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		val := strings.Trim(parts[1], "\" ")
-		catFacet.Term.Include = append(catFacet.Term.Include, val)
-		switch parts[0] {
-		case "catalog":
-			catFacet.Query.BoolTerm.Values = append(catFacet.Query.BoolTerm.Values, val)
-		default:
-			ctrl.logger.Error().Err(err).Msgf("unknown catalog identifier '%s'", cat.Identifier)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("unknown catalog identifier '%s'", cat.Identifier))
-			return
-		}
-	}
+
 	var size int64 = 1
-	var sortField = c.Query("sortField")
-	var sortOrder = c.Query("sortOrder")
-	var sort = []*client.SortField{}
-	if sortField != "" {
+	var sort []*client.SortField
+	if sortField := c.Query("sortField"); sortField != "" {
 		sort = append(sort, &client.SortField{
 			Field: sortField,
-			Order: sortOrder,
+			Order: c.Query("sortOrder"),
 		})
 	}
 	facets := []*client.InFacet{collFacet}
@@ -125,61 +125,35 @@ func (ctrl *Controller) impressumPage(c *gin.Context) {
 		return
 	}
 
-	for _, coll := range ctrl.collections {
-		data.Collections[coll.Id] = coll
-	}
-	for _, cat := range ctrl.catalogs {
-		data.Catalogs[cat.Id] = cat
+	data := &struct {
+		baseData
+		Collections map[int64]*CollFacetType `json:"collections"`
+		Catalogs    map[int64]*CollFacetType `json:"catalogs"`
+	}{
+		baseData:    ctrl.getBaseData(c, lang, "../"),
+		Collections: cloneFacetsByID(ctrl.collections),
+		Catalogs:    cloneFacetsByID(ctrl.catalogs),
 	}
 
 	for _, facet := range result.GetSearch().GetFacets() {
 		switch facet.GetName() {
 		case "collections":
-			for _, val := range facet.GetValues() {
-				strVal := val.GetFacetValueString()
-				if strVal == nil {
-					continue
-				}
-				facetStr := strVal.GetStrVal()
-				colls := data.Collections
-				for _, coll := range colls {
-					parts := strings.SplitN(coll.Identifier, ":", 2)
-					if len(parts) != 2 {
-						continue
-					}
-					cVal := strings.Trim(parts[1], "\" ")
-					if cVal == facetStr {
-						coll.Count = int(strVal.GetCount())
-					}
-				}
-			}
+			applyFacetCounts(facet.GetValues(), data.Collections)
 		case "catalogs":
-			for _, val := range facet.GetValues() {
-				strVal := val.GetFacetValueString()
-				if strVal == nil {
-					continue
-				}
-				facetStr := strVal.GetStrVal()
-				cats := data.Catalogs
-				for _, cat := range cats {
-					parts := strings.SplitN(cat.Identifier, ":", 2)
-					if len(parts) != 2 {
-						continue
-					}
-					cVal := strings.Trim(parts[1], "\" ")
-					if cVal == facetStr {
-						cat.Count = int(strVal.GetCount())
-					}
-				}
-			}
+			applyFacetCounts(facet.GetValues(), data.Catalogs)
 		}
 	}
 
-	if err := impressumTemplate.Execute(c.Writer, data); err != nil {
+	if err := tpl.Execute(c.Writer, data); err != nil {
 		ctrl.logger.Error().Err(err).Msgf("cannot execute template '%s'", templateName)
 		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot execute template '%s': %v", templateName, err))
 		return
 	}
+}
+
+// impressumPage renders the imprint page.
+func (ctrl *Controller) impressumPage(c *gin.Context) {
+	ctrl.renderFacetInfoPage(c, "impressum.gohtml", "impressum_", "index.gohtml", "kontakt.gohtml", "search_grid.gohtml", "detail.gohtml", "zoom.gohtml")
 }
 
 var frontMatterRegex = regexp.MustCompile(`(?s)^[ \t]*-{3,}[ \t]*\r?\n.*?\r?\n[ \t]*-{3,}[ \t]*\r?\n?`)
@@ -285,169 +259,7 @@ func (ctrl *Controller) pagePage(c *gin.Context) {
 
 // kontaktPage renders the contact page.
 func (ctrl *Controller) kontaktPage(c *gin.Context) {
-	lang := ctrl.getLang(c)
-
-	templateName := "kontakt.gohtml"
-	files := ctrl.getTemplatesByPrefix("kontakt_", "index.gohtml", "impressum.gohtml", "search_grid.gohtml", "detail.gohtml", "zoom.gohtml")
-	impressumTemplate, err := ctrl.loadHTMLTemplate(templateName, files)
-	if err != nil {
-		ctrl.logger.Error().Err(err).Msgf("cannot load template '%s'", templateName)
-		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot load template '%s': %v", templateName, err))
-		return
-	}
-
-	type tplData struct {
-		baseData
-		Collections map[int64]*CollFacetType `json:"collections"`
-		Catalogs    map[int64]*CollFacetType `json:"catalogs"`
-	}
-	var data = &tplData{
-		Collections: map[int64]*CollFacetType{},
-		Catalogs:    map[int64]*CollFacetType{},
-		baseData:    ctrl.getBaseData(c, lang, "../"),
-	}
-	collFacet := &client.InFacet{
-		Term: &client.InFacetTerm{
-			Name:        "collections",
-			Field:       "category.keyword",
-			Size:        200,
-			MinDocCount: 0,
-			Include:     []string{},
-			Exclude:     []string{},
-		},
-		Query: &client.InFilter{
-			BoolTerm: &client.InFilterBoolTerm{
-				Field:  "tags.keyword",
-				Values: []string{},
-				And:    false,
-			},
-		},
-	}
-	for _, coll := range ctrl.collections {
-		parts := strings.SplitN(coll.Identifier, ":", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		val := strings.Trim(parts[1], "\" ")
-		collFacet.Term.Include = append(collFacet.Term.Include, val)
-		switch parts[0] {
-		case "cat":
-			collFacet.Query.BoolTerm.Values = append(collFacet.Query.BoolTerm.Values, val)
-		default:
-			ctrl.logger.Error().Err(err).Msgf("unknown collection identifier '%s'", coll.Identifier)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("unknown collection identifier '%s'", coll.Identifier))
-			return
-		}
-	}
-	catFacet := &client.InFacet{
-		Term: &client.InFacetTerm{
-			Name:        "catalogs",
-			Field:       "category.keyword",
-			Size:        200,
-			MinDocCount: 0,
-			Include:     []string{},
-			Exclude:     []string{},
-		},
-		Query: &client.InFilter{
-			BoolTerm: &client.InFilterBoolTerm{
-				Field:  "tags.keyword",
-				Values: []string{},
-				And:    false,
-			},
-		},
-	}
-	for _, cat := range ctrl.catalogs {
-		parts := strings.SplitN(cat.Identifier, ":", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		val := strings.Trim(parts[1], "\" ")
-		catFacet.Term.Include = append(catFacet.Term.Include, val)
-		switch parts[0] {
-		case "catalog":
-			catFacet.Query.BoolTerm.Values = append(catFacet.Query.BoolTerm.Values, val)
-		default:
-			ctrl.logger.Error().Err(err).Msgf("unknown catalog identifier '%s'", cat.Identifier)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("unknown catalog identifier '%s'", cat.Identifier))
-			return
-		}
-	}
-	var size int64 = 1
-	var sortField = c.Query("sortField")
-	var sortOrder = c.Query("sortOrder")
-	var sort = []*client.SortField{}
-	if sortField != "" {
-		sort = append(sort, &client.SortField{
-			Field: sortField,
-			Order: sortOrder,
-		})
-	}
-	facets := []*client.InFacet{collFacet}
-	if len(catFacet.Query.BoolTerm.Values) > 0 {
-		facets = append(facets, catFacet)
-	}
-	result, err := ctrl.client.Search(c, "all", "", facets, nil, nil, nil, &size, nil, sort)
-	if err != nil {
-		ctrl.logger.Error().Err(err).Msgf("cannot search for '%s'", "")
-		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot search for '%s': %v", "", err))
-		return
-	}
-
-	for _, coll := range ctrl.collections {
-		data.Collections[coll.Id] = coll
-	}
-	for _, cat := range ctrl.catalogs {
-		data.Catalogs[cat.Id] = cat
-	}
-
-	for _, facet := range result.GetSearch().GetFacets() {
-		switch facet.GetName() {
-		case "collections":
-			for _, val := range facet.GetValues() {
-				strVal := val.GetFacetValueString()
-				if strVal == nil {
-					continue
-				}
-				facetStr := strVal.GetStrVal()
-				colls := data.Collections
-				for _, coll := range colls {
-					parts := strings.SplitN(coll.Identifier, ":", 2)
-					if len(parts) != 2 {
-						continue
-					}
-					cVal := strings.Trim(parts[1], "\" ")
-					if cVal == facetStr {
-						coll.Count = int(strVal.GetCount())
-					}
-				}
-			}
-		case "catalogs":
-			for _, val := range facet.GetValues() {
-				strVal := val.GetFacetValueString()
-				if strVal == nil {
-					continue
-				}
-				facetStr := strVal.GetStrVal()
-				cats := data.Catalogs
-				for _, cat := range cats {
-					parts := strings.SplitN(cat.Identifier, ":", 2)
-					if len(parts) != 2 {
-						continue
-					}
-					cVal := strings.Trim(parts[1], "\" ")
-					if cVal == facetStr {
-						cat.Count = int(strVal.GetCount())
-					}
-				}
-			}
-		}
-	}
-
-	if err := impressumTemplate.Execute(c.Writer, data); err != nil {
-		ctrl.logger.Error().Err(err).Msgf("cannot execute template '%s'", templateName)
-		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot execute template '%s': %v", templateName, err))
-		return
-	}
+	ctrl.renderFacetInfoPage(c, "kontakt.gohtml", "kontakt_", "index.gohtml", "impressum.gohtml", "search_grid.gohtml", "detail.gohtml", "zoom.gohtml")
 }
 
 // indexPage renders the home page.
@@ -461,19 +273,6 @@ func (ctrl *Controller) indexPage(ctx *gin.Context) {
 		ctrl.logger.Error().Err(err).Msgf("cannot load template '%s'", templateName)
 		ctx.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot load template '%s': %v", templateName, err))
 		return
-	}
-
-	type tplData struct {
-		baseData
-		Collections map[int64]*CollFacetType `json:"collections"`
-		Catalogs    map[int64]*CollFacetType `json:"catalogs"`
-		Medias      map[int64]*CollFacetType
-	}
-	var data = &tplData{
-		Collections: map[int64]*CollFacetType{},
-		Catalogs:    map[int64]*CollFacetType{},
-		Medias:      map[int64]*CollFacetType{},
-		baseData:    ctrl.getBaseData(ctx, lang, ""),
 	}
 
 	collFacet := &client.InFacet{
@@ -497,20 +296,17 @@ func (ctrl *Controller) indexPage(ctx *gin.Context) {
 		},
 	}
 	for _, coll := range ctrl.collections {
-		parts := strings.SplitN(coll.Identifier, ":", 2)
-		if len(parts) != 2 {
+		prefix, val, ok := parseFacetIdentifier(coll.Identifier)
+		if !ok {
 			continue
 		}
-		val := strings.Trim(parts[1], "\" ")
 		collFacet.Term.Include = append(collFacet.Term.Include, val)
-		switch parts[0] {
-		case "cat":
-			collFacet.Query.BoolTerm.Values = append(collFacet.Query.BoolTerm.Values, val)
-		default:
-			ctrl.logger.Error().Err(err).Msgf("unknown collection identifier '%s'", coll.Identifier)
+		if prefix != "cat" {
+			ctrl.logger.Error().Msgf("unknown collection identifier '%s'", coll.Identifier)
 			ctx.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("unknown collection identifier '%s'", coll.Identifier))
 			return
 		}
+		collFacet.Query.BoolTerm.Values = append(collFacet.Query.BoolTerm.Values, val)
 	}
 	catFacet := &client.InFacet{
 		Term: &client.InFacetTerm{
@@ -525,33 +321,8 @@ func (ctrl *Controller) indexPage(ctx *gin.Context) {
 			ExistsTerm: &client.InFilterExistsTerm{
 				Field: "signature",
 			},
-			/*
-				BoolTerm: &client.InFilterBoolTerm{
-					Field:  "catalog.keyword",
-					Values: []string{},
-					And:    false,
-				},
-			*/
 		},
 	}
-	/*
-		for _, cat := range ctrl.catalogs {
-			parts := strings.SplitN(cat.Identifier, ":", 2)
-			if len(parts) != 2 {
-				continue
-			}
-			val := strings.Trim(parts[1], "\" ")
-			catFacet.Term.Include = append(catFacet.Term.Include, val)
-			switch parts[0] {
-			case "catalog":
-				catFacet.Query.BoolTerm.Values = append(catFacet.Query.BoolTerm.Values, val)
-			default:
-				ctrl.logger.Error().Err(err).Msgf("unknown catalog identifier '%s'", cat.Identifier)
-				ctx.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("unknown catalog identifier '%s'", cat.Identifier))
-				return
-			}
-		}
-	*/
 	mediaFacet := &client.InFacet{
 		Term: &client.InFacetTerm{
 			Name:        "mediatypes",
@@ -565,55 +336,22 @@ func (ctrl *Controller) indexPage(ctx *gin.Context) {
 			ExistsTerm: &client.InFilterExistsTerm{
 				Field: "signature",
 			},
-			/*
-				BoolTerm: &client.InFilterBoolTerm{
-					Field:  "catalog.keyword",
-					Values: []string{},
-					And:    false,
-				},
-			*/
 		},
 	}
 	var size int64 = 1
-	var sortField = ctx.Query("sortField")
-	var sortOrder = ctx.Query("sortOrder")
-	var sort = []*client.SortField{}
-	if sortField != "" {
+	var sort []*client.SortField
+	if sortField := ctx.Query("sortField"); sortField != "" {
 		sort = append(sort, &client.SortField{
 			Field: sortField,
-			Order: sortOrder,
+			Order: ctx.Query("sortOrder"),
 		})
 	}
 	filter := append([]*client.InFilter{}, ctrl.baseFilter...)
-	/*
-		user := GetUser(ctx)
-		filter := []*client.InFilter{
-				{
-					ExistsTerm: &client.InFilterExistsTerm{
-						Field: "poster",
-					},
-				},
-				{
-					BoolTerm: &client.InFilterBoolTerm{
-						Field:  "acl.content.keyword",
-						Values: user.Groups,
-					},
-				},
-		}
-	*/
 	facets := []*client.InFacet{
 		collFacet,
 		catFacet,
 		mediaFacet,
 	}
-	/*
-		if collFacet.Query != nil && len(collFacet.Query.BoolTerm.Values) > 0 {
-			facets = append(facets, collFacet)
-		}
-		if catFacet.Query != nil && len(catFacet.Query.BoolTerm.Values) > 0 {
-			facets = append(facets, catFacet)
-		}
-	*/
 	result, err := ctrl.client.Search(ctx, "all", "", facets, filter, nil, nil, &size, nil, sort)
 	if err != nil {
 		ctrl.logger.Error().Err(err).Msgf("cannot search for '%s'", "")
@@ -621,78 +359,26 @@ func (ctrl *Controller) indexPage(ctx *gin.Context) {
 		return
 	}
 
-	//var str string
-	for _, coll := range ctrl.collections {
-		data.Collections[coll.Id] = coll
+	data := &struct {
+		baseData
+		Collections map[int64]*CollFacetType `json:"collections"`
+		Catalogs    map[int64]*CollFacetType `json:"catalogs"`
+		Medias      map[int64]*CollFacetType
+	}{
+		baseData:    ctrl.getBaseData(ctx, lang, ""),
+		Collections: cloneFacetsByID(ctrl.collections),
+		Catalogs:    cloneFacetsByID(ctrl.catalogs),
+		Medias:      cloneFacetsByID(ctrl.medias),
 	}
-	for _, cat := range ctrl.catalogs {
-		data.Catalogs[cat.Id] = cat
-	}
-	for _, media := range ctrl.medias {
-		data.Medias[media.Id] = media
-	}
-	//ctrl.logger.Debug().Msg(str)
 
 	for _, facet := range result.GetSearch().GetFacets() {
-		facetName := facet.GetName()
-		switch facetName {
+		switch facet.GetName() {
 		case "collections":
-			for _, val := range facet.GetValues() {
-				strVal := val.GetFacetValueString()
-				if strVal == nil {
-					continue
-				}
-				facetStr := strVal.GetStrVal()
-				colls := data.Collections
-				for _, coll := range colls {
-					parts := strings.SplitN(coll.Identifier, ":", 2)
-					if len(parts) != 2 {
-						continue
-					}
-					cVal := strings.Trim(parts[1], "\" ")
-					if cVal == facetStr {
-						coll.Count = int(strVal.GetCount())
-					}
-				}
-			}
+			applyFacetCounts(facet.GetValues(), data.Collections)
 		case "catalogs":
-			for _, val := range facet.GetValues() {
-				strVal := val.GetFacetValueString()
-				if strVal == nil {
-					continue
-				}
-				facetStr := strVal.GetStrVal()
-				cats := data.Catalogs
-				for _, cat := range cats {
-					parts := strings.SplitN(cat.Identifier, ":", 2)
-					if len(parts) != 2 {
-						continue
-					}
-					cVal := strings.Trim(parts[1], "\" ")
-					if cVal == facetStr {
-						cat.Count = int(strVal.GetCount())
-					}
-				}
-			}
+			applyFacetCounts(facet.GetValues(), data.Catalogs)
 		case "mediatypes":
-			for _, val := range facet.GetValues() {
-				strVal := val.GetFacetValueString()
-				if strVal == nil {
-					continue
-				}
-				facetStr := strVal.GetStrVal()
-				medias := data.Medias
-				for _, media := range medias {
-					parts := strings.SplitN(media.Identifier, ":", 2)
-					if len(parts) != 2 {
-						continue
-					}
-					cVal := strings.Trim(parts[1], "\" ")
-					if cVal == facetStr {
-						media.Count = int(strVal.GetCount())
-					}
-				}
-			}
+			applyFacetCounts(facet.GetValues(), data.Medias)
 		}
 	}
 

@@ -24,58 +24,42 @@ import (
 	"golang.org/x/text/language"
 )
 
-type GetCollectionDescriptionArgs struct {
+type FacetItem struct {
+	Id    int64  `json:"id"`
+	Title string `json:"title"`
+}
+
+type DescriptionArgs struct {
 	Title string `json:"title,omitzero"`
 	Id    int64  `json:"id,omitzero"`
 }
 
-type GetCollectionResult struct {
-	Id    int64  `json:"id"`
-	Title string `json:"title"`
+type DescriptionResult struct {
+	Description string `json:"description"`
 }
+
+type GetCollectionDescriptionArgs = DescriptionArgs
+type GetCollectionResult = FacetItem
+type GetCollectionDescriptionResult = DescriptionResult
 
 type GetCollectionsResult struct {
 	Collections []*GetCollectionResult `json:"collections"`
 }
 
-type GetCollectionDescriptionResult struct {
-	Description string `json:"description"`
-}
-
-type GetEstateDescriptionArgs struct {
-	Title string `json:"title,omitzero"`
-	Id    int64  `json:"id,omitzero"`
-}
-
-type GetEstateResult struct {
-	Id    int64  `json:"id"`
-	Title string `json:"title"`
-}
+type GetEstateDescriptionArgs = DescriptionArgs
+type GetEstateResult = FacetItem
+type GetEstateDescriptionResult = DescriptionResult
 
 type GetEstatesResult struct {
 	Estates []*GetEstateResult `json:"estates"`
 }
 
-type GetEstateDescriptionResult struct {
-	Description string `json:"description"`
-}
-
-type GetTopicDescriptionArgs struct {
-	Title string `json:"title,omitzero"`
-	Id    int64  `json:"id,omitzero"`
-}
-
-type GetTopicResult struct {
-	Id    int64  `json:"id"`
-	Title string `json:"title"`
-}
+type GetTopicDescriptionArgs = DescriptionArgs
+type GetTopicResult = FacetItem
+type GetTopicDescriptionResult = DescriptionResult
 
 type GetTopicsResult struct {
 	Topics []*GetTopicResult `json:"topics"`
-}
-
-type GetTopicDescriptionResult struct {
-	Description string `json:"description"`
 }
 
 type GetCategoriesArgs struct{}

@@ -33,7 +33,7 @@ func main() {
 	slices.Sort(vals)
 	vals = slices.Compact(vals)
 	for _, str := range vals {
-		fmt.Printf("voc_%s = \"%s\"\n", strings.Replace(slug.MakeLang(str, "de"), "-", "_", -1), str)
+		fmt.Printf("voc_%s = \"%s\"\n", strings.ReplaceAll(slug.MakeLang(str, "de"), "-", "_"), str)
 	}
 
 	if err := scanner.Err(); err != nil {

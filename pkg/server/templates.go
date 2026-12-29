@@ -6,17 +6,15 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	tmpl "text/template"
 
-	"emperror.dev/errors"
 	"github.com/Masterminds/sprig/v3"
-	"github.com/go-git/go-git/v5/utils/ioutil"
 	"github.com/gosimple/slug"
 	"github.com/je4/revcat/v2/tools/client"
 	"github.com/je4/zsearch/v2/pkg/translate"
@@ -35,12 +33,16 @@ var languageNamer = map[string]display.Namer{
 	"it": display.Italian.Tags(),
 }
 
-var mediaMatch = regexp.MustCompile(`^mediaserver:([^/]+)/([^/]+)$`)
+var (
+	mediaMatch      = regexp.MustCompile(`^mediaserver:([^/]+)/([^/]+)$`)
+	checkHTMLRegexp = regexp.MustCompile(`</?[a-zA-Z][\s\S]*>`)
+	baseSprigFuncs  = sprig.FuncMap()
+)
 
 func (ctrl *Controller) mediaLink(uri, action, param string, token bool) string {
 	matches := mediaMatch.FindStringSubmatch(uri)
 	params := strings.Split(param, "/")
-	sort.Strings(params)
+	slices.Sort(params)
 	// if not matching, just return the uri
 	if matches == nil {
 		return uri
@@ -74,7 +76,7 @@ func (ctrl *Controller) buildThumbnailURL(uri string) string {
 
 // funcMap returns the map of template functions.
 func (ctrl *Controller) funcMap(name string) template.FuncMap {
-	fm := sprig.FuncMap()
+	fm := maps.Clone(baseSprigFuncs)
 
 	fm["vocTag"] = func(tag string) []string {
 		if strings.HasPrefix(tag, "voc:") {
@@ -95,7 +97,7 @@ func (ctrl *Controller) funcMap(name string) template.FuncMap {
 			return template.URL(fmt.Sprintf("cannot create qr code for %s: %v", s, err))
 		}
 		buf := bytes.NewBuffer(nil)
-		wr := ioutil.WriteNopCloser(buf)
+		wr := writeNopCloser(buf)
 		w2 := standard.NewWithWriter(wr, standard.WithQRWidth(40), standard.WithBgTransparent(), standard.WithBuiltinImageEncoder(standard.PNG_FORMAT))
 		if err = qrc.Save(w2); err != nil {
 			fmt.Printf("cannot save qr code for %s: %v", s, err)
@@ -106,10 +108,15 @@ func (ctrl *Controller) funcMap(name string) template.FuncMap {
 	}
 
 	fm["langName"] = func(langSrc, langTarget string) string {
-		if namer, ok := languageNamer[langTarget]; ok {
-			return namer.Name(language.MustParse(langSrc))
+		namer, ok := languageNamer[langTarget]
+		if !ok {
+			return langSrc
 		}
-		return langSrc
+		tag, err := language.Parse(langSrc)
+		if err != nil {
+			return langSrc
+		}
+		return namer.Name(tag)
 	}
 
 	fm["runeString"] = func(r rune) string {
@@ -189,7 +196,7 @@ func (ctrl *Controller) funcMap(name string) template.FuncMap {
 		return result // fmt.Sprintf("%s (%s)", result, lang)
 	}
 	fm["slug"] = func(s string, lang string) string {
-		return strings.Replace(slug.MakeLang(s, lang), "-", "_", -1)
+		return strings.ReplaceAll(slug.MakeLang(s, lang), "-", "_")
 	}
 	fm["map"] = func(kvList []*client.KeyValueFragment, key string) string {
 		for _, kv := range kvList {
@@ -211,12 +218,11 @@ func (ctrl *Controller) funcMap(name string) template.FuncMap {
 		return m
 	}
 	fm["name"] = func() string { return name }
-	var checkHTMLRegexp = regexp.MustCompile(`<\/?[a-zA-Z][\s\S]*>`)
 	fm["nl2br"] = func(s string) string {
 		if checkHTMLRegexp.MatchString(s) {
 			return s
 		}
-		return strings.Replace(s, "\n", "<br>\n", -1)
+		return strings.ReplaceAll(s, "\n", "<br>\n")
 	}
 	fm["medialink"] = ctrl.mediaLink
 
@@ -262,44 +268,44 @@ func (ctrl *Controller) getTemplatesByPrefix(prefix string, exclude ...string) [
 	return files
 }
 
-// loadHTMLTemplate parses and loads an HTML template from the filesystem.
-func (ctrl *Controller) loadHTMLTemplate(name string, files []string) (*template.Template, error) {
-	if strings.ToLower(filepath.Ext(name)) != ".gohtml" {
-		return nil, errors.Errorf("template '%s' has wrong extension (should be .gohtml)", name)
+// loadTemplate parses and caches a template using the provided extension and parser function.
+func (ctrl *Controller) loadTemplate(name, wantExt string, parse func() (any, error)) (any, error) {
+	if strings.ToLower(filepath.Ext(name)) != wantExt {
+		return nil, fmt.Errorf("template '%s' has wrong extension (should be %s)", name, wantExt)
 	}
 	ctrl.templateMutex.Lock()
 	defer ctrl.templateMutex.Unlock()
-	tpl, ok := ctrl.templateCache[name]
-	if !ok {
-		var err error
-		tpl, err = template.New(name).Funcs(ctrl.funcMap(name)).ParseFS(ctrl.templateFS, files...)
-		if err != nil {
-			return nil, errors.Wrapf(err, "cannot parse template '%s'", name)
-		}
-		if !ctrl.templateDebug {
-			ctrl.templateCache[name] = tpl
-		}
+	if tpl, ok := ctrl.templateCache[name]; ok {
+		return tpl, nil
+	}
+	tpl, err := parse()
+	if err != nil {
+		return nil, fmt.Errorf("cannot parse template '%s': %w", name, err)
+	}
+	if !ctrl.templateDebug {
+		ctrl.templateCache[name] = tpl
+	}
+	return tpl, nil
+}
+
+// loadHTMLTemplate parses and loads an HTML template from the filesystem.
+func (ctrl *Controller) loadHTMLTemplate(name string, files []string) (*template.Template, error) {
+	tpl, err := ctrl.loadTemplate(name, ".gohtml", func() (any, error) {
+		return template.New(name).Funcs(ctrl.funcMap(name)).ParseFS(ctrl.templateFS, files...)
+	})
+	if err != nil {
+		return nil, err
 	}
 	return tpl.(*template.Template), nil
 }
 
 // loadTextTemplate parses and loads a text template from the filesystem.
 func (ctrl *Controller) loadTextTemplate(name string, files []string) (*tmpl.Template, error) {
-	if strings.ToLower(filepath.Ext(name)) != ".gotmpl" {
-		return nil, errors.Errorf("template '%s' has wrong extension (should be .gotmpl)", name)
-	}
-	ctrl.templateMutex.Lock()
-	defer ctrl.templateMutex.Unlock()
-	tpl, ok := ctrl.templateCache[name]
-	if !ok {
-		var err error
-		tpl, err = tmpl.New(name).Funcs(ctrl.funcMap(name)).ParseFS(ctrl.templateFS, files...)
-		if err != nil {
-			return nil, errors.Wrapf(err, "cannot parse template '%s'", name)
-		}
-		if !ctrl.templateDebug {
-			ctrl.templateCache[name] = tpl
-		}
+	tpl, err := ctrl.loadTemplate(name, ".gotmpl", func() (any, error) {
+		return tmpl.New(name).Funcs(ctrl.funcMap(name)).ParseFS(ctrl.templateFS, files...)
+	})
+	if err != nil {
+		return nil, err
 	}
 	return tpl.(*tmpl.Template), nil
 }

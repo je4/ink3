@@ -1,10 +1,46 @@
 package server
 
+import (
+	"io"
+	"net/url"
+	"strings"
+)
+
 func emptyIfNil(str *string) string {
 	if str == nil {
 		return ""
 	}
 	return *str
+}
+
+// parseFacetIdentifier splits an identifier like `cat:"foo"` into prefix and unquoted value.
+func parseFacetIdentifier(identifier string) (prefix, value string, ok bool) {
+	prefix, raw, found := strings.Cut(identifier, ":")
+	if !found {
+		return "", "", false
+	}
+	return prefix, strings.Trim(raw, "\" "), true
+}
+
+// copyQueryParams copies non-empty query parameters for the given keys from src.
+func copyQueryParams(src url.Values, keys ...string) url.Values {
+	dst := url.Values{}
+	for _, k := range keys {
+		if v := src.Get(k); v != "" {
+			dst.Set(k, v)
+		}
+	}
+	return dst
+}
+
+type nopWriteCloser struct {
+	io.Writer
+}
+
+func (nopWriteCloser) Close() error { return nil }
+
+func writeNopCloser(w io.Writer) io.WriteCloser {
+	return nopWriteCloser{Writer: w}
 }
 
 type size struct {
@@ -20,10 +56,9 @@ func CalcAspectSize(width, height, maxWidth, maxHeight int64) size {
 			Width:  maxWidth,
 			Height: int64(float64(maxWidth) / aspect),
 		}
-	} else {
-		return size{
-			Width:  int64(float64(maxHeight) * aspect),
-			Height: maxHeight,
-		}
+	}
+	return size{
+		Width:  int64(float64(maxHeight) * aspect),
+		Height: maxHeight,
 	}
 }

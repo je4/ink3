@@ -39,13 +39,6 @@ var configfile = flag.String("config", "", "location of toml configuration file"
 var httpFlag = flag.Bool("http", false, "force HTTP instead of HTTPS")
 var protohttpFlag = flag.Bool("protohttp", false, "force HTTP instead of HTTPS")
 
-func auth(apikey string) func(ctx context.Context, req *http.Request, gqlInfo *clientv2.GQLRequestInfo, res interface{}, next clientv2.RequestInterceptorFunc) error {
-	return func(ctx context.Context, req *http.Request, gqlInfo *clientv2.GQLRequestInfo, res interface{}, next clientv2.RequestInterceptorFunc) error {
-		req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", apikey))
-		return next(ctx, req, gqlInfo, res)
-	}
-}
-
 type GroupClaims struct {
 	jwt.RegisteredClaims
 	Groups string `json:"groups"`
@@ -211,10 +204,11 @@ func main() {
 		embeddings = openai.NewClientV2(string(conf.OpenAIApiKey), kv, logger)
 	}
 
-	if conf.Revcat.Insecure {
-		http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	httpClient := &http.Client{
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: conf.Revcat.Insecure},
+		},
 	}
-	httpClient := &http.Client{}
 	revcatClient := client.NewClient(
 		httpClient,
 		conf.Revcat.Endpoint,
@@ -248,11 +242,11 @@ func main() {
 		collageFilename := filepath.Join(conf.DataDir, "collage/collage.json")
 		fp, err := os.Open(collageFilename)
 		if err != nil {
-			logger.Panic().Msgf("cannot open %s: %v", collageFilename, err)
+			logger.Fatal().Msgf("cannot open %s: %v", collageFilename, err)
 		}
 		if err := json.UnmarshalRead(fp, &collagePos); err != nil {
 			fp.Close()
-			logger.Panic().Msgf("cannot decode %s: %v", collageFilename, err)
+			logger.Fatal().Msgf("cannot decode %s: %v", collageFilename, err)
 		}
 		fp.Close()
 	}
@@ -277,75 +271,57 @@ func main() {
 	if err := json.Unmarshal([]byte(conf.BaseFilter), &baseFilter); err != nil {
 		logger.Fatal().Err(err).Msgf("cannot unmarshal base filter '%s'", conf.BaseFilter)
 	}
-	ctrl, err := server.NewController(
-		conf.Name,
-		conf.LocalAddr,
-		conf.ExternalAddr,
-		conf.SearchAddr,
-		conf.DetailAddr,
-		conf.ProtoHTTP,
-		authConfig,
-		cert,
-		templateFS,
-		staticFS,
-		dataFS,
-		pagesFS,
-		revcatClient,
-		collagePos,
-		conf.MediaserverBase,
-		string(conf.MediaserverKey),
-		time.Duration(conf.MediaserverTokenExp),
-		bundle,
-		conf.Collections,
-		conf.Catalogs,
-		conf.Medias,
-		conf.Estates,
-		conf.Topics,
-		conf.FieldMapping,
-		embeddings,
-		conf.Templates != "",
-		conf.ZoomOnly,
-		conf.Login.URL,
-		conf.Login.Issuer,
-		string(conf.Login.JWTKey),
-		conf.Login.JWTAlg,
-		locations,
-		conf.FacetInclude,
-		conf.FacetExclude,
-		baseFilter,
-		conf.Mode,
-		logger)
+	ctrl, err := server.NewController(server.ControllerConfig{
+		Name:                conf.Name,
+		LocalAddr:           conf.LocalAddr,
+		ExternalAddr:        conf.ExternalAddr,
+		SearchAddr:          conf.SearchAddr,
+		DetailAddr:          conf.DetailAddr,
+		ProtoHTTP:           conf.ProtoHTTP,
+		Auth:                authConfig,
+		Cert:                cert,
+		TemplateFS:          templateFS,
+		StaticFS:            staticFS,
+		DataFS:              dataFS,
+		PagesFS:             pagesFS,
+		Client:              revcatClient,
+		ZoomPos:             collagePos,
+		MediaserverBase:     conf.MediaserverBase,
+		MediaserverKey:      string(conf.MediaserverKey),
+		MediaserverTokenExp: time.Duration(conf.MediaserverTokenExp),
+		Bundle:              bundle,
+		Collections:         conf.Collections,
+		Catalogs:            conf.Catalogs,
+		Medias:              conf.Medias,
+		Estates:             conf.Estates,
+		Topics:              conf.Topics,
+		FieldMapping:        conf.FieldMapping,
+		Embeddings:          embeddings,
+		TemplateDebug:       conf.Templates != "",
+		ZoomOnly:            conf.ZoomOnly,
+		LoginURL:            conf.Login.URL,
+		LoginIssuer:         conf.Login.Issuer,
+		LoginJWTKey:         string(conf.Login.JWTKey),
+		LoginJWTAlgs:        conf.Login.JWTAlg,
+		Locations:           locations,
+		FacetInclude:        conf.FacetInclude,
+		FacetExclude:        conf.FacetExclude,
+		BaseFilter:          baseFilter,
+		Mode:                conf.Mode,
+		Logger:              logger,
+	})
 	if err != nil {
 		logger.Fatal().Msgf("cannot create controller: %v", err)
 	}
 	ctrl.Start()
 
-	done := make(chan os.Signal, 1)
-	signal.Notify(done, syscall.SIGINT, syscall.SIGTERM, syscall.SIGKILL)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 	fmt.Println("press ctrl+c to stop server")
-	s := <-done
-	fmt.Println("got signal:", s)
+	<-ctx.Done()
+	fmt.Println("shutting down server...")
 
 	if err := ctrl.Stop(); err != nil {
 		logger.Fatal().Msgf("cannot stop server: %v", err)
 	}
-	/*
-		if conf.Revcat.Insecure {
-			http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-		}
-		httpClient := &http.Client{}
-		c := client.NewClient(httpClient, conf.Revcat.Endpoint, nil)
-		entries, err := c.MediathekEntries(
-			context.Background(),
-			[]string{"zotero2-2486551.TJDM3289"},
-			auth(string(conf.Revcat.Apikey)),
-		)
-		if err != nil {
-			panic(err)
-		}
-		for _, entry := range entries.GetMediathekEntries() {
-			logger.Info().Msgf("%+v\n", entry)
-		}
-
-	*/
 }

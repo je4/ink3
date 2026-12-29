@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"emperror.dev/errors"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -44,11 +43,12 @@ func (ctrl *Controller) AuthHandler(ctx *gin.Context) {
 	if bearerToken == "" {
 		bearerToken = ctx.Request.URL.Query().Get("token")
 	} else {
-		if bearerToken[:7] != "Bearer " {
+		var ok bool
+		bearerToken, ok = strings.CutPrefix(bearerToken, "Bearer ")
+		if !ok {
 			ctx.Next()
 			return
 		}
-		bearerToken = bearerToken[7:]
 	}
 	if bearerToken == "" {
 		if cookie, err := ctx.Cookie("token"); err == nil {
@@ -61,36 +61,31 @@ func (ctrl *Controller) AuthHandler(ctx *gin.Context) {
 		return
 	}
 
+	secureCookie := !ctrl.protoHTTP
+	clearCookie := func() {
+		ctx.SetCookie("token", "", -1, "/", "", secureCookie, true)
+	}
+
 	claim := &loginClaim{}
-	token, err := jwt.ParseWithClaims(bearerToken, claim, func(token *jwt.Token) (interface{}, error) {
-		talg := token.Method.Alg()
-		algOK := false
-		for _, a := range ctrl.loginJWTAlgs {
-			if talg == a {
-				algOK = true
-				break
-			}
-		}
-		if !algOK {
-			ctx.SetCookie("token", "", -1, "/", "", false, false)
-			return false, fmt.Errorf("unexpected signing method (allowed are %v): %v", ctrl.loginJWTAlgs, token.Header["alg"])
+	token, err := jwt.ParseWithClaims(bearerToken, claim, func(token *jwt.Token) (any, error) {
+		if !slices.Contains(ctrl.loginJWTAlgs, token.Method.Alg()) {
+			clearCookie()
+			return nil, fmt.Errorf("unexpected signing method (allowed are %v): %v", ctrl.loginJWTAlgs, token.Header["alg"])
 		}
 		return []byte(ctrl.loginJWTKey), nil
 	})
 	if err != nil {
-		ctx.SetCookie("token", "", -1, "/", "", false, false)
+		clearCookie()
 		ctx.AbortWithStatusJSON(http.StatusUnauthorized, fmt.Sprintf("cannot parse token: %v", err))
 		return
 	}
 	if !token.Valid {
-		// remove cookie
-		ctx.SetCookie("token", "", -1, "/", "", false, false)
-		//		ctx.AbortWithStatusJSON(http.StatusUnauthorized, "invalid token")
+		clearCookie()
 		ctx.Next()
 		return
 	}
 	if !slices.Contains([]string{ctrl.loginIssuer, "revcatfront"}, claim.Issuer) {
-		ctx.SetCookie("token", "", -1, "/", "", false, false)
+		clearCookie()
 		ctx.AbortWithStatusJSON(http.StatusUnauthorized, fmt.Sprintf("invalid issuer: %s", claim.Issuer))
 		return
 	}
@@ -111,7 +106,7 @@ func (ctrl *Controller) AuthHandler(ctx *gin.Context) {
 		claim.ExpiresAt = jwt.NewNumericDate(time.Now().Add(time.Hour * 8))
 		claim.IssuedAt = jwt.NewNumericDate(time.Now())
 		if newTokenString, err := jwt.NewWithClaims(jwt.SigningMethodHS512, claim).SignedString([]byte(ctrl.loginJWTKey)); err == nil {
-			ctx.SetCookie("token", newTokenString, 60*23, "/", "", false, false)
+			ctx.SetCookie("token", newTokenString, 60*23, "/", "", secureCookie, true)
 		}
 	}
 	ctx.Next()
@@ -176,7 +171,7 @@ func NewJWT(secret string, subject string, alg string, valid int64, domain strin
 	case "ps512":
 		signingMethod = jwt.SigningMethodPS512
 	default:
-		return "", errors.Wrapf(err, "invalid signing method %s", alg)
+		return "", fmt.Errorf("invalid signing method %s", alg)
 	}
 	exp := time.Now().Unix() + valid
 	claims := jwt.MapClaims{

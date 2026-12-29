@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"html/template"
 	"image"
@@ -19,7 +20,6 @@ import (
 	"sync"
 	"time"
 
-	"emperror.dev/errors"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/je4/basel-collections/v2/directus"
@@ -64,8 +64,51 @@ type CollFacetType struct {
 	Contact    string `toml:"contact" json:"contact"`
 }
 
+var supportedLangs = []string{"de", "en", "fr", "it"}
+
+// ControllerConfig holds the configuration required to construct a Controller.
+type ControllerConfig struct {
+	Name                string
+	LocalAddr           string
+	ExternalAddr        string
+	SearchAddr          string
+	DetailAddr          string
+	ProtoHTTP           bool
+	Auth                map[string]string
+	Cert                *tls.Certificate
+	TemplateFS          fs.FS
+	StaticFS            fs.FS
+	DataFS              fs.FS
+	PagesFS             fs.FS
+	Client              client.RevCatGraphQLClient
+	ZoomPos             map[string][]image.Rectangle
+	MediaserverBase     string
+	MediaserverKey      string
+	MediaserverTokenExp time.Duration
+	Bundle              *i18n.Bundle
+	Collections         []*CollFacetType
+	Catalogs            []*CollFacetType
+	Medias              []*CollFacetType
+	Estates             []*CollFacetType
+	Topics              []*CollFacetType
+	FieldMapping        map[string]string
+	Embeddings          *openai.ClientV2
+	TemplateDebug       bool
+	ZoomOnly            bool
+	LoginURL            string
+	LoginIssuer         string
+	LoginJWTKey         string
+	LoginJWTAlgs        []string
+	Locations           map[string][]net.IPNet
+	FacetInclude        []string
+	FacetExclude        []string
+	BaseFilter          []*client.InFilter
+	Mode                string
+	Logger              zLogger.ZLogger
+}
+
 // NewController creates a new Controller instance.
-func NewController(name, localAddr, externalAddr, searchAddr, detailAddr string, protoHTTP bool, auth map[string]string, cert *tls.Certificate, templateFS, staticFS, dataFS, pagesFS fs.FS, client client.RevCatGraphQLClient, zoomPos map[string][]image.Rectangle, mediaserverBase, mediaserverKey string, mediaserverTokenExp time.Duration, bundle *i18n.Bundle, collections, catalogs, medias, estates, topics []*CollFacetType, fieldMapping map[string]string, embeddings *openai.ClientV2, templateDebug, zoomOnly bool, loginURL, loginIssuer, loginJWTKey string, loginJWTAlgs []string, locations map[string][]net.IPNet, facetInclude, facetExclude []string, baseFilter []*client.InFilter, mode string, logger zLogger.ZLogger) (*Controller, error) {
+func NewController(cfg ControllerConfig) (*Controller, error) {
 	md := goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
 		goldmark.WithParserOptions(
@@ -77,51 +120,51 @@ func NewController(name, localAddr, externalAddr, searchAddr, detailAddr string,
 		),
 	)
 	ctrl := &Controller{
-		name:                name,
-		localAddr:           localAddr,
-		externalAddr:        externalAddr,
-		searchAddr:          searchAddr,
-		detailAddr:          detailAddr,
-		protoHTTP:           protoHTTP,
+		name:                cfg.Name,
+		localAddr:           cfg.LocalAddr,
+		externalAddr:        cfg.ExternalAddr,
+		searchAddr:          cfg.SearchAddr,
+		detailAddr:          cfg.DetailAddr,
+		protoHTTP:           cfg.ProtoHTTP,
 		md:                  md,
-		auth:                auth,
+		auth:                cfg.Auth,
 		srv:                 nil,
-		cert:                cert,
-		templateFS:          templateFS,
-		staticFS:            staticFS,
-		dataFS:              dataFS,
-		pagesFS:             pagesFS,
-		zoomPos:             zoomPos,
-		templateDebug:       templateDebug,
+		cert:                cfg.Cert,
+		templateFS:          cfg.TemplateFS,
+		staticFS:            cfg.StaticFS,
+		dataFS:              cfg.DataFS,
+		pagesFS:             cfg.PagesFS,
+		zoomPos:             cfg.ZoomPos,
+		templateDebug:       cfg.TemplateDebug,
 		templateCache:       make(map[string]any),
-		logger:              logger,
-		client:              client,
-		fieldMapping:        fieldMapping,
-		mediaserverBase:     mediaserverBase,
-		mediaserverKey:      mediaserverKey,
-		mediaserverTokenExp: mediaserverTokenExp,
-		bundle:              bundle,
-		embeddings:          embeddings,
-		zoomOnly:            zoomOnly,
-		languageMatcher:     language.NewMatcher(bundle.LanguageTags()),
-		collections:         collections,
-		catalogs:            catalogs,
-		medias:              medias,
-		estates:             estates,
-		topics:              topics,
-		loginURL:            loginURL,
-		loginIssuer:         loginIssuer,
-		loginJWTKey:         loginJWTKey,
-		loginJWTAlgs:        loginJWTAlgs,
-		locations:           locations,
-		facetInclude:        facetInclude,
-		facetExclude:        facetExclude,
-		baseFilter:          baseFilter,
-		mode:                mode,
+		logger:              cfg.Logger,
+		client:              cfg.Client,
+		fieldMapping:        cfg.FieldMapping,
+		mediaserverBase:     cfg.MediaserverBase,
+		mediaserverKey:      cfg.MediaserverKey,
+		mediaserverTokenExp: cfg.MediaserverTokenExp,
+		bundle:              cfg.Bundle,
+		embeddings:          cfg.Embeddings,
+		zoomOnly:            cfg.ZoomOnly,
+		languageMatcher:     language.NewMatcher(cfg.Bundle.LanguageTags()),
+		collections:         cfg.Collections,
+		catalogs:            cfg.Catalogs,
+		medias:              cfg.Medias,
+		estates:             cfg.Estates,
+		topics:              cfg.Topics,
+		loginURL:            cfg.LoginURL,
+		loginIssuer:         cfg.LoginIssuer,
+		loginJWTKey:         cfg.LoginJWTKey,
+		loginJWTAlgs:        cfg.LoginJWTAlgs,
+		locations:           cfg.Locations,
+		facetInclude:        cfg.FacetInclude,
+		facetExclude:        cfg.FacetExclude,
+		baseFilter:          cfg.BaseFilter,
+		mode:                cfg.Mode,
 	}
 	ctrl.logger.Info().Msgf("Zoom only: %v", ctrl.zoomOnly)
 	if err := ctrl.init(); err != nil {
-		return nil, errors.Wrap(err, "cannot initialize controller")
+		return nil, fmt.Errorf("cannot initialize controller: %w", err)
 	}
 	return ctrl, nil
 }
@@ -159,7 +202,7 @@ func (ctrl *Controller) init() error {
 			}
 			mdData, err := fs.ReadFile(ctrl.pagesFS, pathName)
 			if err != nil {
-				return errors.Wrapf(err, "cannot read file %s", pathName)
+				return fmt.Errorf("cannot read file %s: %w", pathName, err)
 			}
 			meta, markdown := ctrl.parseMarkdown(mdData, pathName)
 			itemType := strings.ToLower(meta["type"])
@@ -190,7 +233,7 @@ func (ctrl *Controller) init() error {
 			ctrl.markdowns[name] = meta
 			return nil
 		}); err != nil {
-			return errors.Wrap(err, "cannot walk pagesFS")
+			return fmt.Errorf("cannot walk pagesFS: %w", err)
 		}
 	}
 
@@ -206,7 +249,7 @@ func (ctrl *Controller) init() error {
 
 	// refresh template files to ensure they are up-to-date
 	if err := ctrl.refreshTemplateFiles(); err != nil {
-		return errors.Wrapf(err, "cannot refresh template files")
+		return fmt.Errorf("cannot refresh template files: %w", err)
 	}
 	// set up gin router with default configuration and CORS/Auth middleware
 	router := gin.Default()
@@ -233,226 +276,46 @@ func (ctrl *Controller) init() error {
 		})
 	})
 	// root redirect based on language detection
-	router.GET("/", func(c *gin.Context) {
-		cookieLang, _ := c.Request.Cookie("lang")
-		accept := c.Request.Header.Get("Accept-Language")
-		langTag, _ := language.MatchStrings(ctrl.languageMatcher, cookieLang.String(), accept)
-		langBase, _ := langTag.Base()
-		lang := langBase.String()
-		if !slices.Contains([]string{"de", "en", "fr", "it"}, lang) {
-			lang = "en"
-		}
-		target, err := url.JoinPath(ctrl.externalAddr, "/", lang)
-		if err != nil {
-			ctrl.logger.Error().Err(err).Msgf("cannot join path '%s' and '%s'", ctrl.externalAddr, lang)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot join path '%s' and '%s': %v", ctrl.externalAddr, lang, err))
-			return
-		}
-		c.Redirect(http.StatusTemporaryRedirect, target)
-	})
+	router.GET("/", ctrl.redirectExternalWithLang("/", false))
 
 	// language-specific home page or redirect to zoom if configured
-	router.GET("/:lang", func(c *gin.Context) {
-		lang := c.Param("lang")
-		if ctrl.zoomOnly {
-			target, err := url.JoinPath(ctrl.externalAddr, "/zoom", lang)
-			if err != nil {
-				ctrl.logger.Error().Err(err).Msgf("cannot join path '%s' and '%s'", ctrl.externalAddr, lang)
-				c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot join path '%s' and '%s': %v", ctrl.externalAddr, lang, err))
-				return
-			}
-			c.Redirect(http.StatusTemporaryRedirect, target)
-			return
-		}
-		ctrl.indexPage(c)
-	})
+	router.GET("/:lang", ctrl.zoomOrHandler(ctrl.indexPage))
 
 	// imprint page redirects and handlers
-	router.GET("/impressum", func(c *gin.Context) {
-		cookieLang, _ := c.Request.Cookie("lang")
-		accept := c.Request.Header.Get("Accept-Language")
-		langTag, _ := language.MatchStrings(ctrl.languageMatcher, cookieLang.String(), accept)
-		langBase, _ := langTag.Base()
-		lang := langBase.String()
-		if !slices.Contains([]string{"de", "en", "fr", "it"}, lang) {
-			lang = "en"
-		}
-		target, err := url.JoinPath(ctrl.externalAddr, "/impressum", lang)
-		if err != nil {
-			ctrl.logger.Error().Err(err).Msgf("cannot join path '%s' and '%s'", ctrl.externalAddr, lang)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot join path '%s' and '%s': %v", ctrl.externalAddr, lang, err))
-			return
-		}
-		c.Redirect(http.StatusTemporaryRedirect, target)
-	})
+	router.GET("/impressum", ctrl.redirectExternalWithLang("/impressum", false))
+	router.GET("/impressum/:lang", ctrl.zoomOrHandler(ctrl.impressumPage))
 
-	router.GET("/impressum/:lang", func(c *gin.Context) {
-		lang := c.Param("lang")
-		if ctrl.zoomOnly {
-			target, err := url.JoinPath(ctrl.externalAddr, "/zoom", lang)
-			if err != nil {
-				ctrl.logger.Error().Err(err).Msgf("cannot join path '%s' and '%s'", ctrl.externalAddr, lang)
-				c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot join path '%s' and '%s': %v", ctrl.externalAddr, lang, err))
-				return
-			}
-			c.Redirect(http.StatusTemporaryRedirect, target)
-			return
-		}
-		ctrl.impressumPage(c)
-	})
 	// contact page redirects and handlers
-	router.GET("/kontakt", func(c *gin.Context) {
-		cookieLang, _ := c.Request.Cookie("lang")
-		accept := c.Request.Header.Get("Accept-Language")
-		langTag, _ := language.MatchStrings(ctrl.languageMatcher, cookieLang.String(), accept)
-		langBase, _ := langTag.Base()
-		lang := langBase.String()
-		if !slices.Contains([]string{"de", "en", "fr", "it"}, lang) {
-			lang = "en"
-		}
-		target, err := url.JoinPath(ctrl.externalAddr, "/kontakt", lang)
-		if err != nil {
-			ctrl.logger.Error().Err(err).Msgf("cannot join path '%s' and '%s'", ctrl.externalAddr, lang)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot join path '%s' and '%s': %v", ctrl.externalAddr, lang, err))
-			return
-		}
-		c.Redirect(http.StatusTemporaryRedirect, target)
-	})
-
-	router.GET("/kontakt/:lang", func(c *gin.Context) {
-		lang := c.Param("lang")
-		if ctrl.zoomOnly {
-			target, err := url.JoinPath(ctrl.externalAddr, "/zoom", lang)
-			if err != nil {
-				ctrl.logger.Error().Err(err).Msgf("cannot join path '%s' and '%s'", ctrl.externalAddr, lang)
-				c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot join path '%s' and '%s': %v", ctrl.externalAddr, lang, err))
-				return
-			}
-			c.Redirect(http.StatusTemporaryRedirect, target)
-			return
-		}
-		ctrl.kontaktPage(c)
-	})
+	router.GET("/kontakt", ctrl.redirectExternalWithLang("/kontakt", false))
+	router.GET("/kontakt/:lang", ctrl.zoomOrHandler(ctrl.kontaktPage))
 
 	// zoom-related endpoints
 	router.GET("/zoom/signature/:PosX/:PosY", ctrl.zoomSignature)
 	router.GET("/zoom/:lang", ctrl.zoomPage)
-	router.GET("/zoom", func(c *gin.Context) {
-		cookieLang, _ := c.Request.Cookie("lang")
-		accept := c.Request.Header.Get("Accept-Language")
-		langTag, _ := language.MatchStrings(ctrl.languageMatcher, cookieLang.String(), accept)
-		langBase, _ := langTag.Base()
-		lang := langBase.String()
-		if !slices.Contains([]string{"de", "en", "fr", "it"}, lang) {
-			lang = "en"
-		}
-		newURL, err := url.JoinPath(ctrl.externalAddr, "/", lang)
-		if err != nil {
-			ctrl.logger.Error().Err(err).Msgf("cannot join path '%s' and '%s'", ctrl.externalAddr, lang)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot join path '%s' and '%s': %v", ctrl.externalAddr, lang, err))
-			return
-		}
-		if c.Request.URL.RawQuery != "" {
-			newURL += "?" + c.Request.URL.RawQuery
-		}
-		c.Redirect(http.StatusTemporaryRedirect, newURL)
-	})
+	router.GET("/zoom", ctrl.redirectExternalWithLang("/", true))
 
 	// grid, table, and list view endpoints (search)
-	router.GET("/grid", func(c *gin.Context) {
-		cookieLang, _ := c.Request.Cookie("lang")
-		accept := c.Request.Header.Get("Accept-Language")
-		langTag, _ := language.MatchStrings(ctrl.languageMatcher, cookieLang.String(), accept)
-		langBase, _ := langTag.Base()
-		lang := langBase.String()
-		if !slices.Contains([]string{"de", "en", "fr", "it"}, lang) {
-			lang = "en"
-		}
-		newURL := "/grid/" + lang
-		if c.Request.URL.RawQuery != "" {
-			newURL += "?" + c.Request.URL.RawQuery
-		}
-		c.Redirect(http.StatusTemporaryRedirect, newURL)
-	})
-	router.POST("/grid/:lang", func(c *gin.Context) {
-		ctrl.searchPage(c, "grid")
-	})
-	router.GET("/grid/:lang", func(c *gin.Context) {
-		ctrl.searchPage(c, "grid")
-	})
-
-	router.GET("/table", func(c *gin.Context) {
-		cookieLang, _ := c.Request.Cookie("lang")
-		accept := c.Request.Header.Get("Accept-Language")
-		langTag, _ := language.MatchStrings(ctrl.languageMatcher, cookieLang.String(), accept)
-		langBase, _ := langTag.Base()
-		lang := langBase.String()
-		if !slices.Contains([]string{"de", "en", "fr", "it"}, lang) {
-			lang = "en"
-		}
-		newURL := "/table/" + lang
-		if c.Request.URL.RawQuery != "" {
-			newURL += "?" + c.Request.URL.RawQuery
-		}
-		c.Redirect(http.StatusTemporaryRedirect, newURL)
-	})
-	router.POST("/table/:lang", func(c *gin.Context) {
-		ctrl.searchPage(c, "table")
-	})
-	router.GET("/table/:lang", func(c *gin.Context) {
-		ctrl.searchPage(c, "table")
-	})
-
-	router.GET("/list", func(c *gin.Context) {
-		cookieLang, _ := c.Request.Cookie("lang")
-		accept := c.Request.Header.Get("Accept-Language")
-		langTag, _ := language.MatchStrings(ctrl.languageMatcher, cookieLang.String(), accept)
-		langBase, _ := langTag.Base()
-		lang := langBase.String()
-		if !slices.Contains([]string{"de", "en", "fr", "it"}, lang) {
-			lang = "en"
-		}
-		newURL := "/list/" + lang
-		if c.Request.URL.RawQuery != "" {
-			newURL += "?" + c.Request.URL.RawQuery
-		}
-		c.Redirect(http.StatusTemporaryRedirect, newURL)
-	})
-	router.POST("/list/:lang", func(c *gin.Context) {
-		ctrl.searchPage(c, "list")
-	})
-	router.GET("/list/:lang", func(c *gin.Context) {
-		ctrl.searchPage(c, "list")
-	})
+	for _, view := range []string{"grid", "table", "list"} {
+		router.GET("/"+view, ctrl.redirectRelativeWithLang("/"+view))
+		router.POST("/"+view+"/:lang", func(c *gin.Context) {
+			ctrl.searchPage(c, view)
+		})
+		router.GET("/"+view+"/:lang", func(c *gin.Context) {
+			ctrl.searchPage(c, view)
+		})
+	}
 
 	// detail view endpoints
-	router.GET("/detailtext/:signature/:lang", func(c *gin.Context) {
-		ctrl.detailText(c)
-	})
-	router.GET("/detailjson/:signature/:lang", func(c *gin.Context) {
-		ctrl.detailJSON(c)
-	})
-	router.GET("/detailtextlist/:collection", func(c *gin.Context) {
-		ctrl.detailTextList(c)
-	})
-
-	router.GET("/detail/:signature/:lang", func(c *gin.Context) {
-		ctrl.detail(c)
-	})
+	router.GET("/detailtext/:signature/:lang", ctrl.detailText)
+	router.GET("/detailjson/:signature/:lang", ctrl.detailJSON)
+	router.GET("/detailtextlist/:collection", ctrl.detailTextList)
+	router.GET("/detail/:signature/:lang", ctrl.detail)
 
 	router.GET("/detail/:signature", func(c *gin.Context) {
-		cookieLang, _ := c.Request.Cookie("lang")
-		accept := c.Request.Header.Get("Accept-Language")
-		langTag, _ := language.MatchStrings(ctrl.languageMatcher, cookieLang.String(), accept)
-		langBase, _ := langTag.Base()
-		lang := langBase.String()
+		lang := ctrl.detectLang(c)
 		detailAddr := ctrl.detailAddr
-		user := GetUser(c)
-		if user.IsLoggedIn() {
+		if GetUser(c).IsLoggedIn() {
 			detailAddr = ctrl.searchAddr
-		}
-		if !slices.Contains([]string{"de", "en", "fr", "it"}, lang) {
-			lang = "en"
 		}
 		newURL := fmt.Sprintf("%s/detail/%s/%s", detailAddr, c.Param("signature"), lang)
 		if c.Request.URL.RawQuery != "" {
@@ -462,25 +325,84 @@ func (ctrl *Controller) init() error {
 	})
 
 	// foliate viewer endpoint for EPUBs
-	router.GET("/foliateviewer", func(c *gin.Context) {
-		ctrl.foliateViewer(c)
-	})
+	router.GET("/foliateviewer", ctrl.foliateViewer)
 
 	ctrl.initMCP(router)
 
 	// configure and initialize the HTTP server
 	var tlsConfig *tls.Config
-	if ctrl.cert != nil && ctrl.protoHTTP == false {
+	if ctrl.cert != nil && !ctrl.protoHTTP {
 		tlsConfig = &tls.Config{
 			Certificates: []tls.Certificate{*ctrl.cert},
 		}
 	}
 	ctrl.srv = &http.Server{
-		Addr:      ctrl.localAddr,
-		Handler:   router,
-		TLSConfig: tlsConfig,
+		Addr:              ctrl.localAddr,
+		Handler:           router,
+		TLSConfig:         tlsConfig,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 	return nil
+}
+
+// detectLang determines the preferred supported language from the lang cookie and Accept-Language header.
+func (ctrl *Controller) detectLang(c *gin.Context) string {
+	var cookieLang string
+	if cookie, err := c.Request.Cookie("lang"); err == nil {
+		cookieLang = cookie.Value
+	}
+	accept := c.Request.Header.Get("Accept-Language")
+	langTag, _ := language.MatchStrings(ctrl.languageMatcher, cookieLang, accept)
+	langBase, _ := langTag.Base()
+	lang := langBase.String()
+	if !slices.Contains(supportedLangs, lang) {
+		return "en"
+	}
+	return lang
+}
+
+func (ctrl *Controller) redirectExternalWithLang(prefix string, keepQuery bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		lang := ctrl.detectLang(c)
+		target, err := url.JoinPath(ctrl.externalAddr, prefix, lang)
+		if err != nil {
+			ctrl.logger.Error().Err(err).Msgf("cannot join path '%s' and '%s'", ctrl.externalAddr, lang)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot join path '%s' and '%s': %v", ctrl.externalAddr, lang, err))
+			return
+		}
+		if keepQuery && c.Request.URL.RawQuery != "" {
+			target += "?" + c.Request.URL.RawQuery
+		}
+		c.Redirect(http.StatusTemporaryRedirect, target)
+	}
+}
+
+func (ctrl *Controller) redirectRelativeWithLang(prefix string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		target := prefix + "/" + ctrl.detectLang(c)
+		if c.Request.URL.RawQuery != "" {
+			target += "?" + c.Request.URL.RawQuery
+		}
+		c.Redirect(http.StatusTemporaryRedirect, target)
+	}
+}
+
+func (ctrl *Controller) zoomOrHandler(handler gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if ctrl.zoomOnly {
+			lang := c.Param("lang")
+			target, err := url.JoinPath(ctrl.externalAddr, "/zoom", lang)
+			if err != nil {
+				ctrl.logger.Error().Err(err).Msgf("cannot join path '%s' and '%s'", ctrl.externalAddr, lang)
+				c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot join path '%s' and '%s': %v", ctrl.externalAddr, lang, err))
+				return
+			}
+			c.Redirect(http.StatusTemporaryRedirect, target)
+			return
+		}
+		handler(c)
+	}
 }
 
 // langAvailable checks if a language is available in the i18n bundle.
@@ -511,10 +433,10 @@ func (ctrl *Controller) getMediathekEntry(c *gin.Context, id string) (*client.Me
 
 	source, err := ctrl.client.MediathekEntries(c, []string{id})
 	if err != nil {
-		return nil, errors.Wrapf(err, "cannot get source '%s'", id)
+		return nil, fmt.Errorf("cannot get source '%s': %w", id, err)
 	}
 	if source == nil || len(source.MediathekEntries) == 0 {
-		return nil, errors.Errorf("source '%s' not found", id)
+		return nil, fmt.Errorf("source '%s' not found", id)
 	}
 	return source.MediathekEntries[0], nil
 }
@@ -662,15 +584,12 @@ func (ctrl *Controller) buildFacetItemsFromMarkdowns(itemType string) []*CollFac
 
 	slices.SortFunc(items, func(a, b *CollFacetType) int {
 		if a.Id != 0 && b.Id != 0 {
-			if a.Id != b.Id {
-				if a.Id < b.Id {
-					return -1
-				}
-				return 1
-			}
-		} else if a.Id != 0 {
+			return cmp.Or(cmp.Compare(a.Id, b.Id), strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)))
+		}
+		if a.Id != 0 {
 			return -1
-		} else if b.Id != 0 {
+		}
+		if b.Id != 0 {
 			return 1
 		}
 		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
@@ -713,7 +632,9 @@ func (ctrl *Controller) getTopics() []*CollFacetType {
 	return ctrl.buildFacetItemsFromMarkdowns("topic")
 }
 
-// Stop stops the HTTP/HTTPS server.
+// Stop gracefully shuts down the HTTP/HTTPS server with a timeout.
 func (ctrl *Controller) Stop() error {
-	return ctrl.srv.Shutdown(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return ctrl.srv.Shutdown(ctx)
 }

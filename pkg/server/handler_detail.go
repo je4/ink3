@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -10,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-git/go-git/v5/utils/ioutil"
 	"github.com/je4/basel-collections/v2/directus"
 	"github.com/je4/revcat/v2/tools/client"
 	"github.com/yeqown/go-qrcode/v2"
@@ -117,46 +117,20 @@ func (ctrl *Controller) detail(c *gin.Context) {
 	// extract language and various search/filter parameters from the query string
 	lang := ctrl.getLang(c)
 	sourceString := c.Query("source")
-	searchType := c.Query("searchtype")
-	searchString := c.Query("search")
-	cursorString := c.Query("cursor")
-	collectionsString := c.Query("collections")
-	catalogString := c.Query("catalogs")
-	mediaString := c.Query("medias")
-	vocabularyString := c.Query("vocabulary")
-	ki := c.Request.URL.Query().Has("ki")
 	// build the query parameters for back-to-search or other navigation links
-	query := url.Values{}
-	if searchType != "" {
-		query.Set("searchtype", searchType)
-	}
-	if searchString != "" {
-		query.Set("search", searchString)
-	}
-	if collectionsString != "" {
-		query.Set("collections", collectionsString)
-	}
-	if catalogString != "" {
-		query.Set("catalogs", catalogString)
-	}
-	if mediaString != "" {
-		query.Set("medias", mediaString)
-	}
-	if vocabularyString != "" {
-		query.Set("vocabulary", vocabularyString)
-	}
-	if sourceString != "" {
-		query.Set("source", sourceString)
-	}
-	if cursorString != "" {
-		query.Set("cursor", cursorString)
-	}
-	if vocabularyString != "" {
-		query.Set("vocabulary", vocabularyString)
-	}
-	if ki {
+	query := copyQueryParams(
+		c.Request.URL.Query(),
+		"searchtype",
+		"search",
+		"collections",
+		"catalogs",
+		"medias",
+		"vocabulary",
+		"source",
+		"cursor",
+	)
+	if c.Request.URL.Query().Has("ki") {
 		query.Set("ki", "")
-
 	}
 	// load and initialize the HTML template for the detail view
 	templateName := "detail.gohtml"
@@ -200,7 +174,7 @@ func (ctrl *Controller) detail(c *gin.Context) {
 	// refine categories: keep only the most specific ones (longest path) and remove parent categories
 	categories := entry.GetBase().GetCategory()
 	slices.SortFunc(categories, func(a, b string) int {
-		return len(b) - len(a)
+		return cmp.Compare(len(b), len(a))
 	})
 	var newCategories = []string{}
 	for _, cat := range categories {
@@ -245,7 +219,7 @@ func (ctrl *Controller) qr(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot create qrcode for '%s': %v", url, err))
 		return
 	}
-	w := standard.NewWithWriter(ioutil.WriteNopCloser(c.Writer), standard.WithBgTransparent())
+	w := standard.NewWithWriter(writeNopCloser(c.Writer), standard.WithBgTransparent())
 	if err := qrc.Save(w); err != nil {
 		ctrl.logger.Error().Err(err).Msgf("cannot save qrcode for '%s'", url)
 		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot save qrcode for '%s': %v", url, err))
@@ -262,6 +236,11 @@ func (ctrl *Controller) detailTextList(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, fmt.Sprintf("cannot convert collection '%s' to int: %v", collectionStr, err))
 		return
 	}
+	if ctrl.dir == nil {
+		ctrl.logger.Error().Msg("directus client not configured")
+		c.AbortWithStatusJSON(http.StatusServiceUnavailable, "directus client not configured")
+		return
+	}
 	colls, err := ctrl.dir.GetCollections()
 	if err != nil {
 		ctrl.logger.Error().Err(err).Msgf("cannot get collections")
@@ -276,23 +255,22 @@ func (ctrl *Controller) detailTextList(c *gin.Context) {
 		}
 	}
 	if theColl == nil {
-		ctrl.logger.Error().Err(err).Msgf("collection '%s' not found", collectionStr)
+		ctrl.logger.Error().Msgf("collection '%s' not found", collectionStr)
 		c.AbortWithStatusJSON(http.StatusNotFound, fmt.Sprintf("collection '%s' not found", collectionStr))
 		return
 	}
-	parts := strings.SplitN(theColl.Identifier, ":", 2)
-	if len(parts) != 2 {
-		ctrl.logger.Error().Err(err).Msgf("unknown collection identifier '%s'", theColl.Identifier)
+	prefix, cVal, ok := parseFacetIdentifier(theColl.Identifier)
+	if !ok {
+		ctrl.logger.Error().Msgf("unknown collection identifier '%s'", theColl.Identifier)
 		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("unknown collection identifier '%s'", theColl.Identifier))
 		return
 	}
-	if parts[0] != "cat" {
-		ctrl.logger.Error().Err(err).Msgf("collection identifier not cat '%s'", theColl.Identifier)
+	if prefix != "cat" {
+		ctrl.logger.Error().Msgf("collection identifier not cat '%s'", theColl.Identifier)
 		c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("collection identifier not cat '%s'", theColl.Identifier))
 		return
 	}
 	var cursorString string
-	cVal := strings.Trim(parts[1], "\" ")
 	var langs = []language.Tag{language.German, language.English, language.French, language.Italian}
 	var languageNamerEN = languageNamer["en"]
 	var sortField = c.Query("sortField")

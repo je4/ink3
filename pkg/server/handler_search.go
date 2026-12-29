@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,12 +63,9 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 		return ids
 	}
 	searchType := c.Query("searchtype")
-	collectionsString := c.Query("collections")
-	collectionIDs := parseIDs(collectionsString)
+	collectionIDs := parseIDs(c.Query("collections"))
 	catalogIDs := parseIDs(c.Query("catalogs"))
 	mediaIDs := parseIDs(c.Query("medias"))
-	catalogsString := c.Query("catalogs")
-	mediasString := c.Query("medias")
 	vocabularyString := c.Query("vocabulary")
 	vocabularyIDs := []string{}
 	for _, part := range strings.Split(vocabularyString, ",") {
@@ -133,15 +129,14 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 		}
 
 		for _, item := range ctrlList {
-			parts := strings.SplitN(item.Identifier, ":", 2)
-			if len(parts) != 2 {
+			prefix, val, ok := parseFacetIdentifier(item.Identifier)
+			if !ok {
 				continue
 			}
-			val := strings.Trim(parts[1], "\" ")
 			facet.Term.Include = append(facet.Term.Include, val)
 			if len(selectedIDs) == 0 || slices.Contains(selectedIDs, int(item.Id)) {
 				if facet.Query.BoolTerm != nil {
-					if parts[0] == idPrefix {
+					if prefix == idPrefix {
 						facet.Query.BoolTerm.Values = append(facet.Query.BoolTerm.Values, val)
 					} else {
 						ctrl.logger.Error().Msgf("unknown %s identifier '%s' (expected prefix '%s')", name, item.Identifier, idPrefix)
@@ -157,22 +152,6 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 	mediaFacet := createFacet("medias", "mediatype.keyword", ctrl.medias, mediaIDs, "mediatypes.keyword")
 
 	var result *client.Search
-	/*
-		var embedding64 = []float64{}
-		//queryString := searchString
-		if ki && searchString != "" {
-			embedding, err := ctrl.embeddings.CreateEmbedding(searchString, oai.SmallEmbedding3)
-			if err != nil {
-				ctrl.logger.Error().Err(err).Msgf("cannot create embedding for '%s'", searchString)
-				c.AbortWithStatusJSON(http.StatusInternalServerError, fmt.Sprintf("cannot create embedding for '%s': %v", searchString, err))
-				return
-			}
-			for _, v := range embedding.Embedding {
-				embedding64 = append(embedding64, float64(v))
-			}
-			queryString = ""
-		}
-	*/
 	// determine sort field and order from query parameters
 	var sortField = c.Query("sortField")
 	var sortOrder = c.Query("sortOrder")
@@ -185,16 +164,6 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 	}
 	// apply access control filters based on user groups
 	filter := append([]*client.InFilter{}, ctrl.baseFilter...)
-	/*
-		user := GetUser(c)
-			for _, f := range filter {
-				if f.BoolTerm != nil {
-					if f.BoolTerm.Field == "acl.content.keyword" {
-						f.BoolTerm.Values = user.Groups
-					}
-				}
-			}
-	*/
 	// add field-specific filters to the search request
 	if len(filterStrings) > 0 {
 		for field, value := range filterStrings {
@@ -236,27 +205,24 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 		Checked bool   `json:"checked"`
 	}
 	fillFacet := func(values []*client.FacetValueFragment, ctrlList []*CollFacetType, selectedIDs []int, target *[]*facetType) {
+		byVal := make(map[string]*CollFacetType, len(ctrlList))
+		for _, item := range ctrlList {
+			if _, val, ok := parseFacetIdentifier(item.Identifier); ok {
+				byVal[val] = item
+			}
+		}
 		for _, val := range values {
 			strVal := val.GetFacetValueString()
 			if strVal == nil {
 				continue
 			}
-			facetStr := strVal.GetStrVal()
-			cf := &facetType{
-				Count: int(strVal.GetCount()),
-			}
-			for _, item := range ctrlList {
-				parts := strings.SplitN(item.Identifier, ":", 2)
-				if len(parts) != 2 {
-					continue
-				}
-				cVal := strings.Trim(parts[1], "\" ")
-				if cVal == facetStr {
-					cf.ID = int(item.Id)
-					cf.Name = item.Title
-					cf.Checked = slices.Contains(selectedIDs, int(item.Id))
-					*target = append(*target, cf)
-				}
+			if item, ok := byVal[strVal.GetStrVal()]; ok {
+				*target = append(*target, &facetType{
+					ID:      int(item.Id),
+					Name:    item.Title,
+					Count:   int(strVal.GetCount()),
+					Checked: slices.Contains(selectedIDs, int(item.Id)),
+				})
 			}
 		}
 	}
@@ -271,25 +237,15 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 		ProtectedContent bool
 	}
 	// prepare search URL and parameters for the template data
-	currentSearchURL := url.Values{}
-	if searchType != "" {
-		currentSearchURL.Set("searchtype", searchType)
-	}
-	if searchString != "" {
-		currentSearchURL.Set("search", searchString)
-	}
-	if collectionsString != "" {
-		currentSearchURL.Set("collections", collectionsString)
-	}
-	if catalogsString != "" {
-		currentSearchURL.Set("catalogs", catalogsString)
-	}
-	if mediasString != "" {
-		currentSearchURL.Set("medias", mediasString)
-	}
-	if vocabularyString != "" {
-		currentSearchURL.Set("vocabulary", vocabularyString)
-	}
+	currentSearchURL := copyQueryParams(
+		c.Request.URL.Query(),
+		"searchtype",
+		"search",
+		"collections",
+		"catalogs",
+		"medias",
+		"vocabulary",
+	)
 	var searchParams string
 	if len(currentSearchURL) > 0 {
 		searchParams = "?" + currentSearchURL.Encode()
@@ -353,7 +309,11 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 			//ProtectedContent: false,
 		}
 		for _, t := range e.Base.GetTitle() {
-			ne.Title.Set(t.Value, language.MustParse(t.Lang), t.Translated)
+			tag, err := language.Parse(t.Lang)
+			if err != nil {
+				tag = language.Und
+			}
+			ne.Title.Set(t.Value, tag, t.Translated)
 		}
 		var firstPerson string
 		for _, p := range e.Base.GetPerson() {
@@ -427,21 +387,6 @@ func (ctrl *Controller) searchPage(c *gin.Context, page string) {
 			fillFacet(facet.GetValues(), ctrl.medias, mediaIDs, &data.MediaFacets)
 		}
 	}
-	var str string
-	/*
-		for _, vf := range data.VocabularyFacets {
-			for _, v := range vf {
-				str += fmt.Sprintf("\"%s\" = \"%s\"\n", v.Name, strings.TrimPrefix(v.Name, "voc_"))
-			}
-
-		}
-
-	*/
-	for v, _ := range data.VocabularyFacets {
-		str += fmt.Sprintf("\"%s\" = \"%s\"\n", v, strings.TrimPrefix(v, "voc_"))
-
-	}
-
 	// render the template with the populated data
 	if err := gridTemplate.Execute(c.Writer, data); err != nil {
 		ctrl.logger.Error().Err(err).Msgf("cannot execute template '%s'", templateName)

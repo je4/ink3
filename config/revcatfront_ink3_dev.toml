@@ -14,7 +14,7 @@ openaiapikey = "%%OPENAI_API_KEY%%"
 templates = "C:/daten/go/dev/ink3web/data/web/ink3/templates"
 staticfiles = "C:/daten/go/dev/ink3web/data/web/ink3/static"
 pagesfiles = "C:/daten/go/dev/ink3pages/ink3/pages"
-#datadir = "c:/temp/performance"
+#datadir = "d:/temp/performance"
 datadir = ""
 #mediaserverbase = "https://localhost:8446"
 mediaserverbase = "https://ba14ns21403-sec1.fhnw.ch/mediasrv"
@@ -133,57 +133,79 @@ id = 8
 identifier = "mediatypes.keyword:\"gpx\""
 title = "GPX File"
 
+
 [[catalogs]]
-id = 1
+id = 9
+identifier = "catalog:\"Graduation\""
+title = "Graduation"
+url = "./pages/Topics/graduation.md"
+contact = ""
+
+[[catalogs]]
+id = 20
 identifier = "catalog:\"Educational\""
 title = "Educational Resources"
-url = ""
+url = "./pages/Topics/educational_resources.md"
 contact = ""
 
 [[catalogs]]
-id = 2
+id = 30
 identifier = "catalog:\"Practice\""
 title = "Practice Based Research"
-url = ""
+url = "./pages/Topics/practicebasedresearch.md"
 contact = ""
 
 [[catalogs]]
-id = 3
+id = 4
 identifier = "catalog:\"Collaborative\""
 title = "Collaborative Practices"
 url = ""
 contact = ""
 
 [[catalogs]]
-id = 4
+id = 5
 identifier = "catalog:\"Creative\""
 title = "Creative Publishing"
-url = ""
+url = "./pages/Topics/kreative_publ_formen.md"
 contact = ""
 
-[[catalogs]]
-id = 5
-identifier = "catalog:\"Contemporary\""
-title = "Contemporary Discourses"
-url = ""
-contact = ""
+#[[catalogs]]
+#id = 6
+#identifier = "catalog:\"Art\""
+#title = "Art"
+#url = ""
+#3contact = ""
 
-[[catalogs]]
-id = 6
-identifier = "catalog:\"Performance\""
-title = "Performance Art"
-url = ""
-contact = ""
-
-[[catalogs]]
-id = 7
-identifier = "catalog:\"Video\""
-title = "Video Art and Culture"
-url = ""
-contact = ""
+#[[catalogs]]
+#id = 7
+#identifier = "catalog:\"Design\""
+#title = "Design"
+#url = ""
+#contact = ""
 
 [[catalogs]]
 id = 8
+identifier = "catalog:\"Contemporary\""
+title = "Contemporary Discourses"
+url = "./pages/Topics/gegenwartskunstundkultur.md"
+contact = ""
+
+[[catalogs]]
+id = 9
+identifier = "catalog:\"Performance\""
+title = "Performance Art"
+url = "https://performance.sammlung.cc/"
+contact = ""
+
+[[catalogs]]
+id = 10
+identifier = "catalog:\"Video\""
+title = "Video Art and Culture"
+url = "./pages/Topics/videokunstund-kultur.md"
+contact = ""
+
+[[catalogs]]
+id = 20
 identifier = "catalog:\"Open\""
 title = "Open and Free Access"
 url = ""
@@ -193,7 +215,7 @@ contact = ""
 
 [[collections]]
 id = 1
-identifier = "cat:\"forms2!!diplom\""
+identifier = "cat:\"neosform!!fhnw!!Mediathek HGK!!Next Generation\""
 title = "Next Generation"
 url = "https://nextgeneration.hgk.fhnw.ch/"
 contact = "kommunikation.hgk@fhnw.ch"
@@ -201,21 +223,29 @@ contact = "kommunikation.hgk@fhnw.ch"
 [[collections]]
 id = 2
 identifier = "cat:\"zotero2!!ACT Performance Festival\""
-title = "ACT Basel"
+title = "ACT Performance Festival"
 url = "https://www.act-perform.net/"
 image = "act_klein.png"
 contact = "Marion Ritzmann, Hannah Weinberger"
 
 [[collections]]
-id = 3
-identifier = "cat:\"forms2!!modul!!Modul Erinnerungsraum\""
+id = 16
+identifier = "cat:\"neosform!!fhnw!!Mediathek HGK!!Erinnerungsraum\""
 title = "Erinnerungsraum"
-url = "https://erinnerungsraum.in3.campusderkuenste.ch/"
+url = "https://modulbeschreibungen.webapps.fhnw.ch/detail/26HS_9916410?uiLanguage=de&semester=26HS&university=Hochschule%20f%C3%BCr%20Gestaltung%20und%20Kunst%20Basel%20FHNW&teachers=Hauck%20Eva&searchInput=Raummodelle"
 image = ""
 contact = "Eva Hauck"
 
 [[collections]]
 id = 4
+identifier = "cat:\"zotero2!!Werke!!Data-Publications!!Peripher_ies\""
+title = "Peripher_ies"
+url = "https://sndscp.ch/"
+image = ""
+contact = "Max Spielmann, Catherine Walthard"
+
+[[collections]]
+id = 5
 identifier = "cat:\"zotero2!!Werke!!Data-Publications!!CulturalSpace&Design - Research\""
 title = "Cultural Spaces and Design"
 url = "https://mediathek.hgk.fhnw.ch/front/#/de/bestaende/32"
@@ -223,7 +253,23 @@ image = ""
 contact = "Regine Halter, Catherine Walthard, Anka Falk"
 
 [[collections]]
-id = 5
+id = 6
+identifier = "cat:\"zotero2!!Werke!!Plant_Intelligence\""
+title = "Plant Intelligence"
+url = "https://plants-intelligence.ch/"
+image = ""
+contact = "Yvonne Volkart"
+
+[[collections]]
+id = 8
+identifier = "cat:\"zotero2!!Netzkulturen\""
+title = "Netzkulturen"
+url = "https://plants-intelligence.ch/"
+image = ""
+contact = "Stefanie Bräuer"
+
+[[collections]]
+id = 10
 identifier = "cat:\"zotero2!!Werke!!Lehre_Weiterbildung!!Incubator for Design Cultures\""
 title = "Incubator for Design Cultures"
 url = "https://mediathek.hgk.fhnw.ch/front/#/de/bestaende/37"
@@ -231,82 +277,167 @@ image = ""
 contact = "Marianna Meyer"
 
 [[collections]]
-id = 6
+id = 11
+identifier = "cat:\"forms2!!modul\""
+title = "Making Erinnerungsraum"
+url = "https://erinnerungsraum.in3.campusderkuenste.ch/"
+image = ""
+contact = "Eva Hauck"
+
+[[collections]]
+id = 12
+identifier = "cat:\"zotero2!!Werke!!Data-Publications!!SMUC\""
+title = "SMUC"
+url = "https://criticalmedialab.ch/projects/smuc/"
+image = ""
+contact = "Viktor Bedö"
+
+[[collections]]
+id = 13
+identifier = "cat:\"zotero2!!Werke!!Data-Publications!!ubicombs - Technology – Human – Design: Paradigms of Ubiquitous Computing\""
+title = "Ubiquitous Computing"
+url = "https://ubimus.ixdm.ch/"
+image = ""
+contact = "Jan Torpus"
+
+
+[[collections]]
+id = 15
+identifier = "cat:\"zotero2!!Werke!!Data-Publications!!Cycles of Circulation\""
+title = "Cycles or Circulation"
+url = "https://criticalmedialab.ch/projects/cycles-of-circulation/"
+image = ""
+contact = "Jamie Allen"
+
+
+[[collections]]
+id = 17
+identifier = "cat:\"zotero2!!Werke!!Lehre_Weiterbildung!!Incubator for Design Cultures\""
+title = "Mitwelten"
+url = "https://www.mitwelten.org/"
+image = ""
+contact = "Jan Torpus,Cedric Spindler"
+
+[[collections]]
+id = 18
 identifier = "cat:\"zotero2!!Werke!!Memory Full\""
 title = "Memory Full"
 url = "https://mediathek.hgk.fhnw.ch/front/#/de/bestaende/31"
 image = ""
 contact = "Meret Ernst"
 
-[[collections]]
-id = 7
-identifier = "cat:\"iid-Arbeit\""
-title = "Archiv Industrial Design ICDP"
-url = ""
-image = ""
-contact = "ICDP"
 
 [[collections]]
-id = 8
-identifier = "cat:\"zotero2!!HyperWerk\""
-title = "Hyperwerk / Transversal Design"
-url = ""
+id = 20
+identifier = "cat:\"zotero2!!Werke!!Konferenzen!!Shifting is Mapping\""
+title = "Shifts is Mapping"
+url = "https://data.snf.ch/grants/grant/205397"
 image = ""
-contact = "ICDM"
+contact = "Christine Schranz"
 
 [[collections]]
-id = 9
-identifier = "cat:\"zotero2!!Institut Mode-Design Web\""
-title = "Mode Design/Doing Fashion Publisc"
-url = ""
+id = 24
+identifier = "cat:\"zotero2!!Grenzgang\""
+title = "Grenzgang"
+url = "https://data.snf.ch/grants/grant/149339"
 image = ""
-contact = "Mode"
-
-[[collections]]
-id = 10
-identifier = "cat:\"zotero2!!Institut Mode-Design\""
-title = "Mode Design/Doing Fashion"
-url = ""
-image = ""
-contact = "Mode"
+contact = "Renate Florenz, Markus Schwander"
 
 [[collections]]
 id = 31
 identifier = "cat:\"zotero2!!Werke\""
 title = "Forschungsdaten & Publikationen"
-url = "https://mediathek.hgk.fhnw.ch/"
+url = "https://www.fhnw.ch/de/gestaltung-kunst/forschung-dienstleistungen/forschung"
 image = ""
 contact = "mediathek.hgk@fhnw.ch"
 
-[[collections]]
-id = 32
-identifier = "cat:\"zotero2!!Werke!!Data-Publications!!Plant_Intelligence\""
-title = "Plant Intelligence"
-url = "https://plants-intelligence.ch/"
-image = ""
-contact = "Yvonne Volkart"
 
 [[collections]]
-id = 33
-identifier = "cat:\"zotero2!!Werke!!Data-Publications!!Peripher_ies\""
-title = "Peripher_ies"
-url = "https://plants-intelligence.ch/"
+id = 35
+identifier = "cat:\"iid-Arbeit\""
+title = "Archiv Industrial Design ICDP"
+url = "https://industrialdesign-basel.ch/projekte?category=Semesterprojekte"
 image = ""
-contact = "Max Spielmann, Catherine Walthard"
+contact = "ICDP"
 
 [[collections]]
-id = 34
-identifier = "cat:\"zotero2!!Werke!!Konferenzen!!Shifting is Mapping\""
-title = "Shifting is Mapping"
-url = "https://plants-intelligence.ch/"
+id = 36
+identifier = "cat:\"zotero2!!In3\""
+title = "Abschlussarbeiten In3"
+url = "https://www.fhnw.ch/de/gestaltung-kunst/studium/angebot/studiengaenge/innenarchitektur-und-szenografie-ba"
 image = ""
-contact = "Christine Schranz"
+contact = "HGK Basel FHNW - Fachbereich In3"
+
+[[collections]]
+id = 37
+identifier = "cat:\"zotero2!!Institut Integrative Gestaltung / Masterstudio\""
+title = "Masterstudio/IIG"
+url = ""
+image = ""
+contact = "IXDM"
+
+[[collections]]
+id = 40
+identifier = "cat:\"zotero2!!HyperWerk\""
+title = "Hyperwerk / Transversal Design"
+url = "https://www.hypermagazine.ch/"
+image = ""
+contact = "IXDM"
+
+[[collections]]
+id = 43
+identifier = "cat:\"zotero2!!Institut Mode-Design Web\""
+title = "Doing Fashion Public"
+url = "https://www.fhnw.ch/de/gestaltung-kunst/studium/angebot/studiengaenge/mode-design-ba"
+image = ""
+contact = "Institut Mode"
+
+[[collections]]
+id = 44
+identifier = "cat:\"forms2!!diplom\""
+title = "Next Generation 2017-2024"
+url = "https://nextgeneration.hgk.fhnw.ch/"
+contact = "kommunikation.hgk@fhnw.ch"
+
+[[collections]]
+id = 46
+identifier = "cat:\"zotero2!!Institut Mode-Design\""
+title = "Mode Design/Doing Fashion"
+url = "https://doingfashion.ch/"
+image = ""
+contact = "Mode"
+
+[[collections]]
+id = 47
+identifier = "cat:\"zotero2!!Fotoarchiv HGK\""
+title = "Fotoarchiv Hans-Peter Huser"
+url = ""
+image = ""
+contact = "Kommunikation HGK Basel FHNW"
+
+
+[[collections]]
+id = 48
+identifier = "cat:\"zotero2!!IKUVID\""
+title = "IKUVID hist. Videokunst intern"
+url = ""
+image = ""
+contact = "René Pulfer"
+
+
+[[collections]]
+id = 50
+identifier = "cat:\"zotero2!!Summe2017\""
+title = "Summe 2017"
+url = "https://summe.xyz/"
+image = ""
+contact = "mediathek.hgk@fhnw.ch"
 
 [[collections]]
 id = 53
 identifier = "cat:\"zotero2!!e-Publications\""
 title = "e-Publications"
-url = ""
+url = "https://fhnw.swisscovery.slsp.ch/discovery/collectionDiscovery?vid=41SLSP_FNW:VU1&collectionId=8182193720005518&lang=de"
 image = ""
 contact = "Tabea Lurk"
 
@@ -330,7 +461,7 @@ contact = "mediathek.hgk@fhnw.ch"
 id = 57
 identifier = "cat:\"zotero2!!DigitalBrainstorming\""
 title = "Digital Brainstorming"
-url = ""
+url = "https://engagement.migros.ch/en/stories/promoting-the-arts/digital-brainstorming"
 image = ""
 contact = "Dominic Landwehr"
 
@@ -338,7 +469,7 @@ contact = "Dominic Landwehr"
 id = 58
 identifier = "cat:\"zotero2!!Konvolute!!Feministisches* Improvisatorium\""
 title = "Feministisches Improvisatorium"
-url = ""
+url = "https://ink3.sammlung.cc/pages/estates/feministisches_improvisatorium.md"
 image = ""
 contact = "Chris Regn, Muda Mathis"
 
@@ -346,7 +477,7 @@ contact = "Chris Regn, Muda Mathis"
 id = 59
 identifier = "cat:\"zotero2!!Videocity_memoriav\""
 title = "Videocity"
-url = ""
+url = "https://www.videocity.org/"
 image = ""
 contact = "Andrea Domesle"
 
@@ -366,8 +497,9 @@ url = "https://www.performancechronikbasel.ch/"
 image = "performance_chronik_klein.png"
 contact = "Muda Mathis, Sabine Gebhardt Fink, Margarit von Büren"
 
+
 [[collections]]
-id = 72
+id = 74
 identifier = "cat:\"bangbang\""
 title = "Revolving Histories"
 url = "https://revolving-histories.ch/"
@@ -375,15 +507,33 @@ image = "revolving_histories_klein.png"
 contact = "Sabine Gebhardt Fink, Muda Mathis, Chris Regn, Andrea Saemann, Margarit von Büren"
 
 [[collections]]
-id = 73
+id = 75
 identifier = "cat:\"zotero2!!Performance Art!!Together Elsewhere\""
 title = "Together Elsewhere"
 url = "https://mediathek.hgk.fhnw.ch/#/de/bestaende/26"
 image = "together_elsewhere_klein.png"
 contact = "Gisela Hochuli (PANCH), Pavana Reid (PAB)"
 
+
 [[collections]]
-id = 74
+id = 77
+identifier = "cat:\"zotero2!!Performance Art!!Partout\""
+title = "Partout"
+url = ""
+image = ""
+contact = "Andrea Saemann, PANCH"
+
+[[collections]]
+id = 77
+identifier = "cat:\"zotero2!!Performance Art!!Must or Not\""
+title = "Must or Not"
+url = "https://panch.li/v2_23/wp-content/uploads/2024/06/2024-05-31_MUST-OR-NOT_zusammengesetzt_s_def.pdf"
+image = ""
+contact = "Andrea Saemann, Chris Regn"
+
+
+[[collections]]
+id = 80
 identifier = "cat:\"zotero2!!Archive des Ephemeren\""
 title = "Archive des Ephemeren"
 url = "https://mediathek.hgk.fhnw.ch/#/de/bestaende/12"
@@ -391,9 +541,17 @@ image = "archive_des_ephemeren_klein.png"
 contact = "Pascale Grau, Margarit von Büren, PANCH"
 
 [[collections]]
+id = 83
+identifier = "cat:\"zotero2!!Performance Art!!Doce en Diciembre\""
+title = "Doce en Diciembre"
+url = "https://mediathek.hgk.fhnw.ch/#/de/bestaende/25"
+image = "doce_en_diciembre_klein.png"
+contact = "Barbara Naegelin, Chris Regn, Andrea Saemann"
+
+[[collections]]
 id = 85
-identifier = "cat:\"zotero2!!Interviews Archiv Performativ\""
-title = "Interviews: Archiv Performativ "
+identifier = "cat:\"zotero2!!Dokumentation Archiv Performativ\""
+title = "Dokumentation Archiv Performativ "
 url = "http://archivperformativ.zhdk.ch/"
 image = "interviews_archiv_performativ_klein.png"
 contact = "Pascale Grau, Margarit von Büren"
@@ -406,29 +564,21 @@ url = "https://apresperf.ch/category/interviews"
 image = "perf_en_bref_klein.png"
 contact = "Chris Regn, Andrea Saemann"
 
-#[[collections]]
-#id = 87
-#identifier = "cat:\"zotero2!!MIGMA\""
-#title = "migma"
-#url = "https://www.migma.ch/ueber_migma.html"
-#image = ""
-#tcontact = "Judith Huber"
-
 [[collections]]
 id = 88
 identifier = "cat:\"zotero2!!PPP-ProgrPerformancePlattform\""
 title = "PPP Progr Performance Plattform"
-url = ""
+url = "https://www.ppp-art.ch/"
 image = ""
 contact = "Kate Burgener, Gisela Hochuli"
 
 [[collections]]
 id = 90
-identifier = "cat:\"zotero2!!Performance Art!!Doce en Diciembre\""
-title = "Doce en Diciembre"
-url = "https://mediathek.hgk.fhnw.ch/#/de/bestaende/25"
-image = "doce_en_diciembre_klein.png"
-contact = "Barbara Naegelin, Chris Regn, Andrea Saemann"
+identifier = "cat:\"zotero2!!migma\""
+title = "migma"
+url = "https://migma.ch/2025.html"
+image = ""
+contact = "Judith Huber"
 
 [[collections]]
 id = 100
@@ -447,17 +597,42 @@ image = ""
 contact = "Tabea Lurk"
 
 [[collections]]
-id = 200
+id = 203
 identifier = "cat:\"zotero2!!HSM-Datenbanken\""
-title = "HSM Datenbanken"
+title = "Forschungsdaten SCB"
+url = "https://www.forschung.schola-cantorum-basiliensis.ch/de.html"
+image = ""
+contact = "Tabea Lurk"
+
+[[collections]]
+id = 205
+identifier = "cat:\"zotero2!!Werke!!Hochschule für Musik!!Motet Cycles\""
+title = "Motet Cycles"
+url = "https://fhnw.swisscovery.slsp.ch/discovery/collectionDiscovery?vid=41SLSP_FNW:VU1&collectionId=8178617040005518&lang=de"
+image = ""
+contact = "Tabea Lurk"
+
+
+[[collections]]
+id = 230
+identifier = "cat:\"neosform!!fhnw!!Mediathek HGK!!Next Generation!!2025\""
+title = "Datentest Punkt"
+url = ""
+image = ""
+contact = "Tabea Lurk"
+
+
+[[collections]]
+id = 231
+identifier = "cat:\"neosform!!fhnw!!Mediathek HGK!!Erinnerungsraum!!2025\""
+title = "Datentest Punkt 2"
 url = ""
 image = ""
 contact = "Tabea Lurk"
 
 [[collections]]
 id = 201
-identifier = "cat:\"zotero2!!Werke!!Hochschule für Musik!!Motet Cycles\""
-title = "Motet Cycles"
-url = ""
-image = ""
-contact = "Tabea Lurk"
+identifier = "cat:\"neosform!!fhnw!!Mediathek-Team!!Testing!!NeosGeneration\""
+title = "Textdaden Neuer Import Punkt"
+url = "https://nextgeneration.hgk.fhnw.ch/"
+contact = "kommunikation.hgk@fhnw.ch"
