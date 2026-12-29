@@ -34,6 +34,7 @@ import (
 	"golang.org/x/text/language"
 )
 
+// baseData contains template fields shared across all rendered HTML and text views.
 type baseData struct {
 	Name       string
 	Lang       string
@@ -53,6 +54,8 @@ type baseData struct {
 	Back       string
 }
 
+// CollFacetType describes a collection, catalog, media type, estate, or topic
+// facet entry loaded from TOML configuration or Markdown front matter.
 type CollFacetType struct {
 	Id int64 `toml:"id" json:"id"`
 	//Name       string `toml:"name" json:"name"`
@@ -169,6 +172,8 @@ func NewController(cfg ControllerConfig) (*Controller, error) {
 	return ctrl, nil
 }
 
+// hasPathSegment reports whether any parent directory segment of pathName
+// matches segment case-insensitively.
 func hasPathSegment(pathName, segment string) bool {
 	dir := path.Dir(filepath.ToSlash(pathName))
 	for dir != "." && dir != "/" && dir != "" {
@@ -362,6 +367,8 @@ func (ctrl *Controller) detectLang(c *gin.Context) string {
 	return lang
 }
 
+// redirectExternalWithLang redirects the request to externalAddr + prefix +
+// detected language, optionally preserving the original query string.
 func (ctrl *Controller) redirectExternalWithLang(prefix string, keepQuery bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		lang := ctrl.detectLang(c)
@@ -378,6 +385,8 @@ func (ctrl *Controller) redirectExternalWithLang(prefix string, keepQuery bool) 
 	}
 }
 
+// redirectRelativeWithLang redirects the request to a relative path suffixed
+// with the detected language while preserving any query string.
 func (ctrl *Controller) redirectRelativeWithLang(prefix string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		target := prefix + "/" + ctrl.detectLang(c)
@@ -388,6 +397,8 @@ func (ctrl *Controller) redirectRelativeWithLang(prefix string) gin.HandlerFunc 
 	}
 }
 
+// zoomOrHandler redirects to /zoom/:lang when zoomOnly mode is enabled;
+// otherwise it delegates to handler.
 func (ctrl *Controller) zoomOrHandler(handler gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if ctrl.zoomOnly {
@@ -462,6 +473,8 @@ func (ctrl *Controller) getBaseData(c *gin.Context, lang string, rootPath string
 	}
 }
 
+// Controller coordinates HTTP/HTTPS routing, authentication, template
+// rendering, Markdown page indexing, RevCat GraphQL access, and the MCP server.
 type Controller struct {
 	localAddr           string
 	externalAddr        string
@@ -469,7 +482,7 @@ type Controller struct {
 	cert                *tls.Certificate
 	logger              zLogger.ZLogger
 	templateFS          fs.FS
-	templateFiles       []string // Liste aller .gohtml und .gotmpl Dateien
+	templateFiles       []string // list of all .gohtml and .gotmpl template files
 	staticFS            fs.FS
 	dataFS              fs.FS
 	pagesFS             fs.FS

@@ -24,16 +24,19 @@ import (
 	"golang.org/x/text/language"
 )
 
+// FacetItem identifies a collection, estate, or topic returned by MCP list tools.
 type FacetItem struct {
 	Id    int64  `json:"id"`
 	Title string `json:"title"`
 }
 
+// DescriptionArgs specifies the title or numeric ID for MCP description lookup tools.
 type DescriptionArgs struct {
 	Title string `json:"title,omitzero"`
 	Id    int64  `json:"id,omitzero"`
 }
 
+// DescriptionResult wraps the Markdown description returned by MCP description lookup tools.
 type DescriptionResult struct {
 	Description string `json:"description"`
 }
@@ -73,6 +76,7 @@ type GetCategoriesResult struct {
 	Categories []*GetCategoryResult `json:"categories"`
 }
 
+// SearchArgs defines the input parameters for the MCP search and get_search tools.
 type SearchArgs struct {
 	Query       string   `json:"query,omitzero"`
 	Search      string   `json:"search,omitzero"`
@@ -84,6 +88,7 @@ type SearchArgs struct {
 	Cursor      string   `json:"cursor,omitzero"`
 }
 
+// SearchItemResult represents a single catalog entry summary in MCP search results.
 type SearchItemResult struct {
 	Signature string   `json:"signature"`
 	Title     string   `json:"title"`
@@ -93,11 +98,13 @@ type SearchItemResult struct {
 	Thumbnail string   `json:"thumbnail,omitzero"`
 }
 
+// SearchPageInfoResult exposes cursor pagination metadata for MCP search results.
 type SearchPageInfoResult struct {
 	HasNextPage bool   `json:"hasNextPage"`
 	EndCursor   string `json:"endCursor,omitzero"`
 }
 
+// SearchResult contains paginated catalog search hits returned by MCP search tools.
 type SearchResult struct {
 	TotalCount int64                 `json:"totalCount"`
 	PageInfo   *SearchPageInfoResult `json:"pageInfo,omitzero"`
@@ -105,6 +112,8 @@ type SearchResult struct {
 	Url        string                `json:"url,omitzero"`
 }
 
+// DetailArgs identifies the catalog entry (by signature or id) and preferred
+// language for the MCP detail and get_detail tools.
 type DetailArgs struct {
 	Signature string `json:"signature,omitzero"`
 	Id        string `json:"id,omitzero"`
@@ -130,6 +139,8 @@ type DetailReferenceResult struct {
 	Type      string `json:"type,omitzero"`
 }
 
+// DetailResult contains the full metadata and media links for a catalog entry
+// returned by the MCP detail and get_detail tools.
 type DetailResult struct {
 	Signature       string                   `json:"signature"`
 	Title           string                   `json:"title"`
@@ -1274,6 +1285,8 @@ func addTool[In, Out any](s *mcp.Server, tool *mcp.Tool, handler func(context.Co
 	mcp.AddTool(s, tool, handler)
 }
 
+// buildSearchToolDescription builds the search tool description text, listing
+// either the configured fieldMapping keys or the standard default field filters.
 func buildSearchToolDescription(fieldMapping map[string]string) string {
 	knownFieldDocs := map[string]string{
 		"author":     "- `author`: Urheber, Autoren, Künstler oder beteiligte Personen (z. B. `author:\"John Doe\"`, `author:Beuys`).",
@@ -1328,6 +1341,8 @@ func buildSearchToolDescription(fieldMapping map[string]string) string {
 		"- `cursor`: End-Cursor-Token aus `pageInfo.endCursor` für cursor-basierte Weiterschaltung."
 }
 
+// initMCP creates the Model Context Protocol server, registers resource templates
+// and tools, and mounts the Streamable HTTP handler under /mcp.
 func (ctrl *Controller) initMCP(router *gin.Engine) {
 	mcpRouter := router.Group("/mcp")
 	mcpServer := mcp.NewServer(&mcp.Implementation{
@@ -1335,7 +1350,7 @@ func (ctrl *Controller) initMCP(router *gin.Engine) {
 		Version: "0.0.1",
 	}, nil)
 
-	// Resource Templates für Sammlungen und Nachlässe registrieren
+	// Register resource templates for collections, estates, and topics
 	mcpServer.AddResourceTemplate(&mcp.ResourceTemplate{
 		URITemplate: "collection://{title}",
 		Name:        "collection_description",
@@ -1417,7 +1432,7 @@ func (ctrl *Controller) initMCP(router *gin.Engine) {
 		}, nil
 	})
 
-	// Tools wie gewohnt registrieren
+	// Register MCP tools
 	addTool(mcpServer, &mcp.Tool{
 		Name:        "get_collections",
 		Description: "liefert eine Liste der Sammlungen",

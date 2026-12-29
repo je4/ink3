@@ -1,3 +1,6 @@
+// Package server implements the Gin HTTP/HTTPS frontend, authentication
+// middleware, template rendering, search query parser, and MCP server for
+// revcatfront.
 package server
 
 import (
@@ -12,6 +15,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+// loginClaim represents the JWT claims expected from the SSO/OIDC login
+// provider or re-issued session cookies from revcatfront.
 type loginClaim struct {
 	jwt.RegisteredClaims
 	UserID    any    `json:"userId"`
@@ -22,6 +27,8 @@ type loginClaim struct {
 	Groups    string `json:"groups"`
 }
 
+// User represents the authenticated or guest user attached to a Gin request
+// context along with location- and claim-derived ACL groups.
 type User struct {
 	UserID    string   `json:"userId"`
 	Email     string   `json:"email"`

@@ -1,3 +1,4 @@
+// Package main implements the revcatfront HTTPS/HTTP web frontend server.
 package main
 
 import (
@@ -10,10 +11,12 @@ import (
 	configutil "github.com/je4/utils/v2/pkg/config"
 )
 
+// network wraps net.IPNet so CIDR strings can be unmarshaled directly from TOML.
 type network struct {
 	net.IPNet
 }
 
+// UnmarshalText parses a CIDR notation string into the embedded net.IPNet.
 func (n *network) UnmarshalText(text []byte) error {
 	_, net, err := net.ParseCIDR(string(text))
 	if err != nil {
@@ -26,20 +29,28 @@ func (n *network) UnmarshalText(text []byte) error {
 	return nil
 }
 
+// Network maps a logical ACL location group name to one or more CIDR ranges.
 type Network struct {
 	Group    string    `toml:"group"`
 	Networks []network `toml:"networks"`
 }
 
+// RevcatConfig aliases appconfig.RevcatConfig for TOML decoding.
 type RevcatConfig = appconfig.RevcatConfig
+
+// Directus aliases appconfig.Directus for TOML decoding.
 type Directus = appconfig.Directus
+
+// LocaleConfig aliases appconfig.LocaleConfig for TOML decoding.
 type LocaleConfig = appconfig.LocaleConfig
 
+// AuthConfig defines an HTTP Basic Auth credential pair.
 type AuthConfig struct {
 	User     string `toml:"user"`
 	Password string `toml:"password"`
 }
 
+// Login configures external SSO/OIDC login redirection and JWT verification.
 type Login struct {
 	JWTKey       configutil.EnvString `toml:"jwtkey"`
 	JWTAlg       []string             `toml:"jwtalg"`
@@ -48,6 +59,7 @@ type Login struct {
 	Issuer       string               `toml:"issuer"`
 }
 
+// RevCatFrontConfig holds the full runtime configuration for the revcatfront server.
 type RevCatFrontConfig struct {
 	Name                string                  `toml:"name"`
 	LocalAddr           string                  `toml:"localaddr"`

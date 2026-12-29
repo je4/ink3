@@ -50,6 +50,8 @@ func applyFacetCounts(values []*client.FacetValueFragment, target map[int64]*Col
 	}
 }
 
+// buildInfoFacet builds a GraphQL term facet and matching tag filter from a
+// list of configured facet items, validating each identifier prefix.
 func (ctrl *Controller) buildInfoFacet(name, field, expectedPrefix string, items []*CollFacetType) (*client.InFacet, error) {
 	facet := &client.InFacet{
 		Term: &client.InFacetTerm{
@@ -82,6 +84,8 @@ func (ctrl *Controller) buildInfoFacet(name, field, expectedPrefix string, items
 	return facet, nil
 }
 
+// renderFacetInfoPage loads facet counts for collections and catalogs from
+// RevCat and renders an informational page template (impressum or kontakt).
 func (ctrl *Controller) renderFacetInfoPage(c *gin.Context, templateName, prefix string, exclude ...string) {
 	lang := ctrl.getLang(c)
 
@@ -163,6 +167,9 @@ func (ctrl *Controller) impressumPage(c *gin.Context) {
 
 var frontMatterRegex = regexp.MustCompile(`(?s)^[ \t]*-{3,}[ \t]*\r?\n.*?\r?\n[ \t]*-{3,}[ \t]*\r?\n?`)
 
+// parseMarkdown strips an optional UTF-8 BOM and YAML front matter block from
+// mdData, normalizes front matter keys to lowercase, and returns metadata plus
+// the trimmed Markdown body.
 func (ctrl *Controller) parseMarkdown(mdData []byte, name string) (map[string]string, string) {
 	mdData = bytes.TrimPrefix(mdData, []byte("\xef\xbb\xbf"))
 	var meta = map[string]string{}

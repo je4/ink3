@@ -1,3 +1,5 @@
+// Package appconfig defines shared TOML configuration structs and a generic
+// configuration loader used by revcatfront CLI binaries.
 package appconfig
 
 import (
@@ -9,12 +11,14 @@ import (
 	configutil "github.com/je4/utils/v2/pkg/config"
 )
 
+// RevcatConfig holds connection settings for the upstream RevCat GraphQL API.
 type RevcatConfig struct {
 	Endpoint string               `toml:"endpoint"`
 	Insecure bool                 `toml:"insecure"`
 	Apikey   configutil.EnvString `toml:"apikey"`
 }
 
+// Directus holds connection and caching settings for the Directus CMS client.
 type Directus struct {
 	BaseUrl   string               `toml:"baseurl"`
 	Token     configutil.EnvString `toml:"token"`
@@ -22,6 +26,7 @@ type Directus struct {
 	CatalogID int                  `toml:"catalogid"`
 }
 
+// LocaleConfig configures default, available, and on-disk i18n message catalogs.
 type LocaleConfig struct {
 	Default   string   `toml:"default"`
 	Folder    string   `toml:"folder"`

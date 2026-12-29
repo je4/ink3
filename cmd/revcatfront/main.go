@@ -39,11 +39,16 @@ var configfile = flag.String("config", "", "location of toml configuration file"
 var httpFlag = flag.Bool("http", false, "force HTTP instead of HTTPS")
 var protohttpFlag = flag.Bool("protohttp", false, "force HTTP instead of HTTPS")
 
+// GroupClaims defines the HS512 JWT claims appended to upstream RevCat GraphQL
+// authorization headers so the backend enforces per-user and IP-based ACL groups.
 type GroupClaims struct {
 	jwt.RegisteredClaims
 	Groups string `json:"groups"`
 }
 
+// main parses CLI flags, loads TOML configuration and i18n bundles, configures
+// TLS, initializes the RevCat GraphQL client with JWT group propagation, and
+// runs the server controller until interrupted by SIGINT or SIGTERM.
 func main() {
 
 	flag.Parse()

@@ -21,15 +21,18 @@ var queryLexer = lexer.MustSimple([]lexer.SimpleRule{
 	{Name: "Ident", Pattern: `[^\s:()!|&"']+`},
 })
 
+// Property represents a field-scoped filter expression such as author:"John Doe".
 type Property struct {
 	Key   string `@Ident ":"`
 	Value string `(@String | @Ident)`
 }
 
+// Group represents a parenthesized sub-expression in a search query.
 type Group struct {
 	Items []*Expression `"(" ( @@ )* ")"`
 }
 
+// Expression represents a single parsed node in the search query AST.
 type Expression struct {
 	Property *Property `@@`
 	Group    *Group    `| @@`
@@ -42,6 +45,7 @@ type Expression struct {
 	Term     string    `| @Ident`
 }
 
+// Query is the root AST node produced by the participle search query parser.
 type Query struct {
 	Expressions []*Expression `( @@ )*`
 }
@@ -52,6 +56,7 @@ var queryParser = participle.MustBuild[Query](
 	participle.UseLookahead(3),
 )
 
+// unquote removes matching surrounding single or double quotes from s.
 func unquote(s string) string {
 	s = strings.TrimSpace(s)
 	if len(s) >= 2 {
@@ -62,6 +67,8 @@ func unquote(s string) string {
 	return s
 }
 
+// sanitizeTokens removes redundant, leading, or trailing boolean operators
+// produced after extracting field filters from a query.
 func sanitizeTokens(tokens []string) []string {
 	var cleaned []string
 	for _, tok := range tokens {
@@ -105,6 +112,8 @@ func sanitizeTokens(tokens []string) []string {
 	return cleaned
 }
 
+// joinTokens renders normalized query tokens back into a search string with
+// appropriate spacing around parentheses and unary operators.
 func joinTokens(tokens []string) string {
 	var sb strings.Builder
 	for i, tok := range tokens {
@@ -125,6 +134,8 @@ func joinTokens(tokens []string) string {
 	return sb.String()
 }
 
+// extractExpressions walks AST expressions, populates filter with key:value
+// properties, and returns normalized free-text and boolean query tokens.
 func extractExpressions(exprs []*Expression, filter map[string]string) []string {
 	var tokens []string
 	for _, expr := range exprs {
@@ -175,6 +186,8 @@ func extractExpressions(exprs []*Expression, filter map[string]string) []string 
 
 var propertyRegex = regexp.MustCompile(`\b([a-zA-Z0-9_-]+):("([^"\\]*(\\.[^"\\]*)*)"|'([^'\\]*(\\.[^'\\]*)*)'|([^\s()]+))`)
 
+// fallbackParseQuery extracts field:value filters using a regular expression
+// when structured parsing fails on malformed input.
 func fallbackParseQuery(query string) (map[string]string, string) {
 	filter := map[string]string{}
 	qResult := propertyRegex.ReplaceAllStringFunc(query, func(match string) string {
@@ -189,6 +202,8 @@ func fallbackParseQuery(query string) (map[string]string, string) {
 	return filter, qResult
 }
 
+// parseQuery parses a user search string into extracted field filters and a
+// normalized boolean/free-text query string suitable for RevCat GraphQL search.
 func parseQuery(query string) (map[string]string, string, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {

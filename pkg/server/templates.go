@@ -39,6 +39,8 @@ var (
 	baseSprigFuncs  = sprig.FuncMap()
 )
 
+// mediaLink builds a mediaserver URL from a `mediaserver:<collection>/<sig>`
+// URI and optionally appends a signed HS256 JWT token for protected access.
 func (ctrl *Controller) mediaLink(uri, action, param string, token bool) string {
 	matches := mediaMatch.FindStringSubmatch(uri)
 	params := strings.Split(param, "/")
@@ -67,6 +69,8 @@ func (ctrl *Controller) mediaLink(uri, action, param string, token bool) string 
 	return urlstr
 }
 
+// buildThumbnailURL returns an unsigned 240x240 JPEG resize URL for a
+// mediaserver URI, or an empty string if uri is empty.
 func (ctrl *Controller) buildThumbnailURL(uri string) string {
 	if uri == "" {
 		return ""
@@ -259,8 +263,8 @@ func (ctrl *Controller) getTemplatesByPrefix(prefix string, exclude ...string) [
 		if slices.Contains(exclude, file) {
 			continue
 		}
-		// Regel: Dateien, die mit dem Präfix beginnen ODER keinen Unterstrich enthalten
-		// (Kein Unterstrich schließt head.gohtml, nav.gohtml, footer.gohtml etc. ein)
+		// Rule: include files starting with prefix OR containing no underscore.
+		// (Files without underscores are shared partials like head.gohtml, nav.gohtml, footer.gohtml.)
 		if strings.HasPrefix(file, prefix) || !strings.Contains(file, "_") {
 			files = append(files, file)
 		}

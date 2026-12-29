@@ -1,3 +1,6 @@
+// Package main provides a CLI utility that reads vocabulary terms from a text
+// file, deduplicates and sorts them, and prints TOML localization entries with
+// German-transliterated slug keys.
 package main
 
 import (
@@ -13,6 +16,8 @@ import (
 
 var fname = flag.String("f", "", "file to slugify")
 
+// main reads lines from the file passed via -f, normalizes and deduplicates
+// them, and prints `voc_<slug> = "<original>"` lines to stdout.
 func main() {
 	flag.Parse()
 	fp, err := os.Open(*fname)

@@ -34,6 +34,7 @@ import (
 var configfile = flag.String("config", "", "location of toml configuration file")
 var initFlag = flag.Bool("init", false, "initialize mediaserver cache")
 
+// auth returns a GraphQL request interceptor that sets the Bearer API key header.
 func auth(apikey string) func(ctx context.Context, req *http.Request, gqlInfo *clientv2.GQLRequestInfo, res interface{}, next clientv2.RequestInterceptorFunc) error {
 	return func(ctx context.Context, req *http.Request, gqlInfo *clientv2.GQLRequestInfo, res interface{}, next clientv2.RequestInterceptorFunc) error {
 		req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", apikey))
@@ -41,6 +42,8 @@ func auth(apikey string) func(ctx context.Context, req *http.Request, gqlInfo *c
 	}
 }
 
+// main loads configuration, initializes the CFB stream cipher for cached media,
+// and either pre-populates the cache (-init) or starts the HTTPS cache server.
 func main() {
 
 	flag.Parse()
@@ -188,6 +191,8 @@ func main() {
 
 }
 
+// initMediaserver reads collage/collage.json, queries RevCat for each listed
+// signature, and downloads/encrypts all required media derivatives locally.
 func initMediaserver(conf *RevCatFrontConfig, logger zLogger.ZLogger) {
 	var collagePos = map[string][]image.Rectangle{}
 	collageFilename := filepath.Join(conf.DataDir, "collage/collage.json")
@@ -290,6 +295,9 @@ var mediaserverRegexp = regexp.MustCompile(`^([^/]+)/([^/]+)/([^/]+)(/.+)?$`)
 var encrypter prefixCrypt.Encrypter
 var decrypter prefixCrypt.Decrypter
 
+// cacheItem normalizes a mediaserver path by sorting its parameters, migrates
+// legacy unencrypted or single-level cache entries if present, and downloads
+// missing items into an encrypted .dat file with a sibling .mime file.
 func cacheItem(mediaserverBase, uStr string, dir string, logger zLogger.ZLogger) error {
 	// logger.Info().Msgf("caching %s/%s", mediaserverBase, uStr)
 	parts := mediaserverRegexp.FindStringSubmatch(uStr)
